@@ -11,11 +11,24 @@
                 Dessicus
             </a>
             <nav>
-                <a :href="repo + '/issues/new'" data-wiz-name="feedback" title="Report an issue or share a suggestion">
+                <a
+                    :href="repo + '/issues/new'"
+                    data-wiz-name="feedback"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Feedback (opens in a new tab)"
+                    title="Report an issue or share a suggestion"
+                >
                     <MessageSquare />
                     Feedback
                 </a>
-                <a :href="repo" data-wiz-name="github" aria-label="GitHub repository">
+                <a
+                    :href="repo"
+                    data-wiz-name="github"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="GitHub repository (opens in a new tab)"
+                >
                     <svg viewBox="0 0 24 24" fill="currentColor">
                         <path
                             d="M12 .7a11.6 11.6 0 0 0-3.67 22.6c.58.1.79-.25.79-.56v-2.15c-3.24.7-3.93-1.36-3.93-1.36-.53-1.34-1.3-1.7-1.3-1.7-1.06-.72.08-.71.08-.71 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.72 1.27 3.39.97.1-.75.41-1.27.74-1.56-2.58-.29-5.31-1.3-5.31-5.75 0-1.27.46-2.31 1.2-3.13-.12-.3-.52-1.5.12-3.1 0 0 .98-.3 3.19 1.2A11 11 0 0 1 12 6.25c.99 0 1.98.13 2.92.4 2.22-1.5 3.19-1.2 3.19-1.2.64 1.6.24 2.8.12 3.1a4.5 4.5 0 0 1 1.2 3.13c0 4.46-2.73 5.45-5.32 5.74.42.36.79 1.07.79 2.16v3.16c0 .31.2.67.8.56A11.6 11.6 0 0 0 12 .7"
@@ -23,7 +36,14 @@
                     </svg>
                     <span>GitHub</span>
                 </a>
-                <a class="coffee" href="https://buymeacoffee.com/9light" data-wiz-name="coffee">
+                <a
+                    class="coffee"
+                    href="https://buymeacoffee.com/9light"
+                    data-wiz-name="coffee"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Buy me a coffee (opens in a new tab)"
+                >
                     <Coffee />
                     Buy me a coffee
                 </a>
@@ -380,7 +400,7 @@
                             </button>
                         </div>
                         <p v-if="settings.down" class="subtle">
-                            Uses support under the posts. Raised borders switch to flush inlay.
+                            Uses support under the posts.
                         </p>
                     </div>
                     <div class="fields equal">
@@ -416,11 +436,14 @@
                                 @change="style({ border: value($event) as Settings['border'] })"
                             >
                                 <option value="none">None</option>
-                                <option v-if="!settings.down" value="raised">Raised · base</option>
-                                <option v-if="settings.dual && !settings.down" value="contrast">
-                                    Raised · contrast
+                                <template v-if="settings.letters === 'raised'">
+                                    <option value="raised">Raised · base</option>
+                                    <option v-if="settings.dual" value="contrast">Raised · contrast</option>
+                                </template>
+                                <option v-else-if="settings.letters === 'inlay'" value="inlay">Inlay · contrast</option>
+                                <option v-else value="recessed">
+                                    {{ settings.dual ? 'Recessed · contrast' : 'Recessed' }}
                                 </option>
-                                <option v-if="settings.dual" value="inlay">Inlay · contrast</option>
                             </select>
                         </label>
                         <label>
@@ -458,7 +481,13 @@
         <footer>
             <span>
                 Have an idea or found an issue?
-                <a :href="repo + '/issues/new'" data-wiz-name="issues">
+                <a
+                    :href="repo + '/issues/new'"
+                    data-wiz-name="issues"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Open a GitHub issue (opens in a new tab)"
+                >
                     Open a GitHub issue
                     <ArrowUpRight />
                 </a>

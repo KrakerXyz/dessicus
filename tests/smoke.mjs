@@ -57,14 +57,51 @@ try {
         assert.deepEqual(e, []);
     };
     const shoot = async (n) => page.screenshot({ path: join(dir, 'dessicus-' + n + '.png'), fullPage: true });
-    await shoot('main');
+    const verifyReset = async () => {
+        const canvas = page.locator('.viewport canvas');
+        const pixels = () => canvas.evaluate((c) => c.toDataURL());
+        const initial = await pixels();
+        const bounds = await canvas.boundingBox();
+        const x = bounds.x + bounds.width / 2,
+            y = bounds.y + bounds.height / 2;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + 50, y + 45, { steps: 3 });
+        await page.mouse.up();
+        await action('zoom_in').click();
+        assert.ok((await pixels()) !== initial, 'drag and zoom must change the view');
+        await action('reset_view').click();
+        assert.ok((await pixels()) === initial, 'reset must restore the original top view and zoom');
+        await action('zoom_out').click();
+        await canvas.dblclick();
+        assert.ok((await pixels()) === initial, 'double-click must also restore the top view');
+    };
     await ready();
+    await shoot('main');
+    await verifyReset();
+    await action('single').click();
+    await ready();
+    await shoot('single');
+    await action('dual').click();
+    await ready();
+    assert.equal(await action('border').inputValue(), 'contrast');
+    await action('letters_recessed').click();
+    assert.equal(await action('border').inputValue(), 'recessed');
+    await ready();
+    await action('border').selectOption('none');
+    await action('letters_inlay').click();
+    assert.equal(await action('border').inputValue(), 'none');
+    await action('border').selectOption('inlay');
+    await action('letters_raised').click();
+    assert.equal(await action('border').inputValue(), 'contrast');
     await action('add_plaque').click();
     await action('catalog_search').fill('10604');
     await page.locator('.results button').first().click();
     await ready();
     await action('letters_inlay').click();
+    assert.equal(await action('border').inputValue(), 'inlay');
     await action('face_down').click();
+    assert.equal(await action('border').inputValue(), 'inlay');
     await action('fuzzy').click();
     await action('font').selectOption('mono');
     await action('layout').selectOption('centered');
@@ -75,6 +112,8 @@ try {
     await ready();
     assert.equal(await action('slots').inputValue(), '14');
     await shoot('box');
+    await verifyReset();
+    console.log('Verified drag, zoom, reset and double-click on both models');
     await page.reload({ waitUntil: 'networkidle' });
     await ready();
     assert.equal(await action('slots').inputValue(), '14');
@@ -86,6 +125,32 @@ try {
     await action('color_name').fill('Ink & Sky');
     await action('item').fill('A-15');
     await ready();
+    // Exercise real tab creation without sending test traffic to external sites.
+    const repository = 'https://github.com/KrakerXyz/dessicus';
+    const issue = repository + '/issues/new';
+    const outbound = { feedback: issue, github: repository, coffee: 'https://buymeacoffee.com/9light', issues: issue };
+    const editorUrl = page.url();
+    const ctx = page.context();
+    for (const dest of new Set(Object.values(outbound))) {
+        await ctx.route(dest, (route) =>
+            route.fulfill({ contentType: 'text/html', body: '<title>Destination</title>' }),
+        );
+    }
+    for (const [control, dest] of Object.entries(outbound)) {
+        const link = action(control);
+        assert.equal(await link.getAttribute('href'), dest);
+        assert.equal(await link.getAttribute('target'), '_blank');
+        const [tab] = await Promise.all([ctx.waitForEvent('page', { timeout: 5000 }), link.click()]);
+        await tab.waitForLoadState('domcontentloaded');
+        assert.equal(tab.url(), dest);
+        assert.ok(await tab.evaluate(() => window.opener === null && document.referrer === ''));
+        await tab.close();
+        assert.equal(page.url(), editorUrl);
+        assert.equal(await action('color_name').inputValue(), 'Ink & Sky');
+        assert.equal(await action('item').inputValue(), 'A-15');
+    }
+    console.log('All four outbound links opened isolated tabs and preserved the active plaque');
+    await page.evaluate(() => window.scrollTo(0, 0));
     const dl = page.waitForEvent('download');
     await action('download').click();
     const file = await dl;

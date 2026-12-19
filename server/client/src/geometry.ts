@@ -147,7 +147,7 @@ export function build(M: ManifoldToplevel, font: Font, p: Plaque, s: Settings): 
         apply(text, s.letters, s.dual);
         if (s.border !== 'none') {
             const line = section([rounded(61.2, 19.2, 1.62), rounded(59.45, 17.45, 0.76).reverse()]);
-            apply(line, s.border === 'inlay' ? 'inlay' : 'raised', s.dual && s.border !== 'raised');
+            apply(line, s.letters, s.dual && s.border !== 'raised');
         }
         const output: Part[] = [];
         function emit(solid: Manifold, role: Part['role']) {

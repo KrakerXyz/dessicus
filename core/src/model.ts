@@ -10,7 +10,7 @@ export interface Plaque {
 export interface Settings {
     dual: boolean,
     letters: 'raised' | 'recessed' | 'inlay',
-    border: 'none' | 'raised' | 'contrast' | 'inlay',
+    border: 'none' | 'raised' | 'contrast' | 'inlay' | 'recessed',
     down: boolean,
     font: 'grotesk' | 'mono' | 'condensed',
     layout: 'classic' | 'centered' | 'stacked',
@@ -47,19 +47,22 @@ export function normalize(raw: Partial<Settings>): Settings {
     if (raw.font && ['grotesk', 'mono', 'condensed'].includes(raw.font)) result.font = raw.font;
     if (raw.layout && ['classic', 'centered', 'stacked'].includes(raw.layout)) result.layout = raw.layout;
     if (raw.letters && ['raised', 'recessed', 'inlay'].includes(raw.letters)) result.letters = raw.letters;
-    if (raw.border && ['none', 'raised', 'contrast', 'inlay'].includes(raw.border)) result.border = raw.border;
+    if (raw.border && ['none', 'raised', 'contrast', 'inlay', 'recessed'].includes(raw.border))
+        result.border = raw.border;
     if (raw.thickness && [2.6, 3.175, 3.32].includes(raw.thickness)) result.thickness = raw.thickness;
-    if (!result.dual) {
-        if (result.letters === 'inlay') result.letters = 'raised';
-        if (result.border === 'contrast' || result.border === 'inlay') result.border = 'raised';
-    }
+    if (!result.dual && result.letters === 'inlay') result.letters = 'raised';
     if (result.letters !== 'inlay') result.down = false;
-    if (result.down && (result.border === 'raised' || result.border === 'contrast')) result.border = 'inlay';
+    // The lettering controls relief for the entire face, including restored projects.
+    if (result.border !== 'none') {
+        if (result.letters !== 'raised') result.border = result.letters;
+        else if (!result.dual || result.border === 'raised') result.border = 'raised';
+        else result.border = 'contrast';
+    }
     if (raised(result) && result.thickness === 2.6) result.thickness = 3.175;
     return result;
 }
 export function raised(s: Settings) {
-    return s.letters === 'raised' || s.border === 'raised' || s.border === 'contrast';
+    return s.letters === 'raised';
 }
 export function dimensions(s: Settings) {
     const face = raised(s) ? 2.6 : s.thickness;

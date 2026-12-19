@@ -32,7 +32,7 @@ const generated = z
         dual: z.boolean(),
         down: z.boolean(),
         letters: z.enum(['inlay', 'recessed', 'raised']),
-        border: z.enum(['none', 'raised', 'inlay', 'contrast']),
+        border: z.enum(['none', 'raised', 'inlay', 'contrast', 'recessed']),
         font: z.enum(['mono', 'grotesk', 'condensed']),
         layout: z.enum(['classic', 'centered', 'stacked']),
         thickness: z.number().min(2.6).max(3.32),

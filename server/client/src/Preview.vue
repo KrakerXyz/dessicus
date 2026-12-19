@@ -53,7 +53,7 @@
                     type="button"
                     data-wiz-name="reset_view"
                     aria-label="Reset view"
-                    title="Reset view"
+                    title="Reset to top view"
                     @click="reset"
                 >
                     <RotateCcw />
@@ -90,7 +90,11 @@ scene.add(pivot);
 pivot.add(group);
 camera.position.z = 450;
 const sun = new T.DirectionalLight(0xfff9f1, 2.18);
-sun.position.set(-45, 93, 115);
+sun.position.set(-88, 114, 165);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.normalBias = 0.025;
+sun.shadow.bias = -0.00001;
 const rim = new T.DirectionalLight(0xcfdfff, 1.12);
 rim.position.set(25, 18, -35);
 scene.add(new T.HemisphereLight(0xfdfbff, 0x898ba7, 1.68), sun, rim);
@@ -118,8 +122,8 @@ function drag(e: PointerEvent) {
 }
 function reset() {
     scale = 1;
-    if (props.box) pivot.rotation.set(-1.01, 0, -0.46, 'XYZ');
-    else pivot.rotation.set(-0.42, -0.3, 0.105, 'ZXY');
+    // The orthographic camera looks down the Z axis at the model's face.
+    pivot.quaternion.identity();
     draw();
 }
 function zoomBy(f: number) {
@@ -139,18 +143,9 @@ function draw() {
     const w = host.value.clientWidth,
         h = host.value.clientHeight;
     if (!w || !h) return;
-    const size = new T.Box3().setFromObject(group, true).getSize(new T.Vector3());
-    // Compute against unrotated local mesh dimensions so orbit never changes zoom.
-    const bounds = new T.Box3();
-    for (const child of group.children)
-        if (child instanceof T.Mesh) {
-            child.geometry.computeBoundingBox();
-            bounds.union(child.geometry.boundingBox);
-        }
-    bounds.getSize(size);
-    const span = props.box
-        ? Math.max(1.32 * (size.x + 0.47 * size.y), (w / h) * (0.66 * size.y + size.z + 20) * 1.24)
-        : Math.max(86, (w / h) * 45);
+    // Screen space reserved for the toolbar leaves the widest boxes and both posts visible.
+    const inset = h < 335 ? 46 : 65;
+    const span = Math.max(size.x * 1.25, (w * size.y) / Math.max(h * 0.5, h - 2 * inset));
     const u = span / 2 / scale;
     Object.assign(camera, { left: -u, right: u, top: (u * h) / w, bottom: (-u * h) / w });
     camera.updateProjectionMatrix();
@@ -184,7 +179,8 @@ function software(c: HTMLCanvasElement, w: number, h: number, px: number) {
             if (normal.z <= 0) continue;
             const color = node.material.color
                 .clone()
-                .multiplyScalar(0.42 + 0.74 * Math.max(0, normal.dot(sun.position.clone().normalize())));
+                .multiplyScalar(0.42 + 0.74 * Math.max(0, normal.dot(sun.position.clone().normalize())))
+                .multiplyScalar(tone(attr.getZ(idx.getX(i))));
             tris.push({ z: a.z + b.z + d.z, vs: [a, b, d], rgb: color.getStyle() });
         }
     }
@@ -198,7 +194,14 @@ function software(c: HTMLCanvasElement, w: number, h: number, px: number) {
         ctx.stroke();
     }
 }
+const size = new T.Vector3();
 let previousBox = false;
+// Give the recessed floors a little ambient shading so the outlines remain legible
+// straight overhead, including on single-color plaques and in the 2D fallback.
+function tone(z: number) {
+    const depth = Math.max(0, size.z - z);
+    return props.box ? Math.max(0.32, 1 - 0.057 * depth) : Math.max(0.66, 1 - 0.31 * depth);
+}
 function update() {
     dispose();
     if (!props.model) {
@@ -206,27 +209,34 @@ function update() {
         if (canvas) canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
         return;
     }
+    const center = new T.Box3();
+    for (const part of props.model.parts) {
+        if (part.role !== 'modifier') center.union(new T.Box3().setFromArray(part.verts));
+    }
+    center.getSize(size);
+    const extent = size.length() * 0.55;
+    Object.assign(sun.shadow.camera, { top: extent, right: extent, bottom: -extent, left: -extent, near: 1, far: 390 });
+    sun.shadow.camera.updateProjectionMatrix();
     for (const part of props.model.parts) {
         if (part.role === 'modifier') continue;
         const geometry = new T.BufferGeometry();
         geometry.setAttribute('position', new T.BufferAttribute(part.verts, 3));
         geometry.setIndex(new T.BufferAttribute(part.indices, 1));
+        const light = new Float32Array(part.verts.length);
+        for (let j = 0; j < light.length; j += 3) light.fill(tone(part.verts[j + 2]), j, j + 3);
+        geometry.setAttribute('color', new T.BufferAttribute(light, 3));
         geometry.computeVertexNormals();
         const mat = new T.MeshStandardMaterial({
             color: props.model.colors[part.role === 'body' ? 0 : 1],
             flatShading: true,
+            vertexColors: true,
             roughness: 0.76,
             metalness: 0.018,
         });
-        group.add(new T.Mesh(geometry, mat));
+        const mesh = new T.Mesh(geometry, mat);
+        mesh.castShadow = mesh.receiveShadow = true;
+        group.add(mesh);
     }
-    group.position.set(0, 0, 0);
-    const center = new T.Box3();
-    for (const child of group.children)
-        if (child instanceof T.Mesh) {
-            child.geometry.computeBoundingBox();
-            center.union(child.geometry.boundingBox);
-        }
     group.position.copy(center.getCenter(new T.Vector3())).negate();
     if (previousBox !== props.box) {
         previousBox = props.box;
@@ -239,6 +249,7 @@ function esc(e: KeyboardEvent) {
 onMounted(() => {
     try {
         renderer = new T.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
+        renderer.shadowMap.enabled = true;
         renderer.setPixelRatio(Math.min(2, devicePixelRatio));
         canvas = renderer.domElement;
     } catch {
@@ -257,6 +268,7 @@ onBeforeUnmount(() => {
     window.removeEventListener('keydown', esc);
     observer?.disconnect();
     dispose();
+    sun.shadow.dispose();
     renderer?.dispose();
 });
 </script>

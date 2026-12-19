@@ -101,7 +101,9 @@ export function useStudio() {
         }, 4500);
     }
     function style(change: Partial<Settings>) {
-        state.value.options = normalize({ ...settings.value, ...change });
+        const next = { ...settings.value, ...change };
+        if (change.dual && !settings.value.dual && next.border === 'raised') next.border = 'contrast';
+        state.value.options = normalize(next);
         if (state.value.slots > max.value) {
             state.value.slots = max.value;
             notify('Slot count reduced to fit a 256 mm bed.');

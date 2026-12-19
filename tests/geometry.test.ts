@@ -39,6 +39,17 @@ describe('plaque editor', () => {
         expect(contrast('#0000AA')).toBe('#FFFFFF');
         expect(contrast('#FFEE88')).toBe('#111111');
     });
+    it('keeps the border aligned to the lettering after changing styles or restoring an old project', () => {
+        for (const letters of ['inlay', 'recessed', 'raised'] as const) {
+            expect(normalize({ letters, border: 'none' }).border).toBe('none');
+            for (const border of ['raised', 'contrast', 'recessed', 'inlay'] as const) {
+                const s = normalize({ letters, border });
+                expect(s.border).toBe(letters === 'raised' ? (border === 'raised' ? 'raised' : 'contrast') : letters);
+                expect(normalize(s)).toEqual(s);
+            }
+        }
+        expect(normalize({ letters: 'recessed', dual: false, border: 'raised' }).border).toBe('recessed');
+    });
     it('fits all catalogue labels in every layout and font', () => {
         expect(catalog.length).toBeGreaterThan(300);
         expect(new Set(catalog.map((v) => v.code)).size).toBe(catalog.length);
@@ -72,6 +83,15 @@ describe('plaque editor', () => {
             const model = build(M, font, plaque, opts);
             const [body, detail, modifier] = model.parts.map(solid);
             const overlap = body.intersect(detail);
+            // Sample the vertical border band away from every text glyph.
+            const strip = M.Manifold.cube([0.3, 1, 5]);
+            const gauge = strip.translate(30, -0.5, 0);
+            const rim = detail.intersect(gauge);
+            const landing = body.intersect(gauge);
+            const drop = letters === 'recessed' ? 0.4 : 0;
+            expect(rim.boundingBox().max[2]).toBeCloseTo(opts.thickness - drop, 3);
+            expect(rim.boundingBox().min[2]).toBeCloseTo(landing.boundingBox().max[2], 3);
+            for (const piece of [landing, rim, gauge, strip]) piece.delete();
             expect(Math.abs(overlap.volume())).toBeLessThan(0.01);
             expect(body.boundingBox().min[1]).toBeCloseTo(-17.55);
             expect(modifier.boundingBox().min[1]).toBeGreaterThan(-11);
@@ -98,7 +118,8 @@ describe('plaque editor', () => {
         expect(project.wipe_tower_y).toEqual(['170', '170']);
         expect(project.filament_colour).toHaveLength(3);
         for (const [key, values] of Object.entries(project)) {
-            if (key.startsWith('filament_') || key.startsWith('nozzle_temperature')) expect(values, key).toHaveLength(3);
+            if (key.startsWith('filament_') || key.startsWith('nozzle_temperature'))
+                expect(values, key).toHaveLength(3);
         }
         expect(project.flush_volumes_matrix).toHaveLength(9);
         expect(files['3D/Objects/object_2.model']).toBeDefined();
