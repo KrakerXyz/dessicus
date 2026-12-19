@@ -12,19 +12,19 @@ export interface Settings {
     dual: boolean,
     letters: 'raised' | 'recessed' | 'inlay',
     border: 'none' | 'raised' | 'contrast' | 'inlay' | 'recessed',
+    borderPosition: 'inset' | 'perimeter',
     down: boolean,
     font: FontId,
     layout: 'classic' | 'centered' | 'stacked',
-    fuzzy: boolean,
 }
 export const defaults: Settings = {
     dual: true,
     letters: 'raised',
     border: 'contrast',
+    borderPosition: 'inset',
     down: false,
     font: 'grotesk',
     layout: 'classic',
-    fuzzy: false,
 };
 export const maxPlates = 12;
 export function fromStock(code: string): Plaque {
@@ -42,12 +42,15 @@ export function inkColor(p: Plaque) {
 }
 export function normalize(raw: Partial<Settings>): Settings {
     const result = { ...defaults };
-    for (const k of ['dual', 'fuzzy', 'down'] as const) if (typeof raw[k] === 'boolean') result[k] = raw[k];
+    for (const k of ['dual', 'down'] as const) if (typeof raw[k] === 'boolean') result[k] = raw[k];
     if (raw.font && fontIds.includes(raw.font)) result.font = raw.font;
     if (raw.layout && ['classic', 'centered', 'stacked'].includes(raw.layout)) result.layout = raw.layout;
     if (raw.letters && ['raised', 'recessed', 'inlay'].includes(raw.letters)) result.letters = raw.letters;
     if (raw.border && ['none', 'raised', 'contrast', 'inlay', 'recessed'].includes(raw.border))
         result.border = raw.border;
+    if (raw.borderPosition === 'perimeter') {
+        result.borderPosition = 'perimeter';
+    }
     if (!result.dual && result.letters === 'inlay') result.letters = 'raised';
     if (result.letters !== 'inlay') result.down = false;
     // The lettering controls relief for the entire face, including restored projects.
@@ -65,5 +68,5 @@ export const postDepth = 6;
 export function finishedThickness(s: Settings) {
     return s.letters === 'raised' ? raisedThickness : plaqueThickness;
 }
-export type Part = { role: 'body' | 'detail' | 'modifier', verts: Float32Array, indices: Uint32Array };
+export type Part = { role: 'body' | 'detail', verts: Float32Array, indices: Uint32Array };
 export type Model = { parts: Part[], colors: string[] };

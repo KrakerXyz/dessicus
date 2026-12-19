@@ -45,8 +45,18 @@ describe('plaque editor', () => {
             border: 'raised',
         });
         expect(normalize({ letters: 'inlay', down: true })).toMatchObject({ down: true, border: 'inlay' });
-        const old = { ...defaults, thickness: 3.32, printer: 'H2D', nozzle: 0.6, letterNozzle: 0.2, layer: 0.1 };
+        const old = {
+            letters: defaults.letters,
+            fuzzy: true,
+            thickness: 3.32,
+            printer: 'H2D',
+            nozzle: 0.6,
+            letterNozzle: 0.2,
+            layer: 0.1,
+        };
         expect(normalize(old)).toEqual(defaults);
+        expect(normalize(old).borderPosition).toBe('inset');
+        expect(normalize({ ...old, borderPosition: 'perimeter' }).borderPosition).toBe('perimeter');
         expect(finishedThickness(defaults)).toBe(3.02);
         expect(contrast('#0000AA')).toBe('#FFFFFF');
         expect(contrast('#FFEE88')).toBe('#111111');
@@ -103,57 +113,87 @@ describe('plaque editor', () => {
         ])
             expect(() => build(M, font, { ...plaque, name }, defaults)).toThrow(reason);
     });
-    for (const letters of ['inlay', 'raised', 'recessed'] as const)
-        it('generates solid and separate color volumes for ' + letters, () => {
-            const opts = normalize({ letters, border: 'inlay', fuzzy: true });
-            const model = build(M, font, plaque, opts);
-            const [body, detail, modifier] = model.parts.map(solid);
-            const overlap = body.intersect(detail);
-            // Sample the vertical border band away from every text glyph.
-            const strip = M.Manifold.cube([0.3, 1, 5]);
-            const gauge = strip.translate(30, -0.5, 0);
-            const rim = detail.intersect(gauge);
-            const landing = body.intersect(gauge);
-            const drop = letters === 'recessed' ? 0.4 : 0;
-            expect(rim.boundingBox().max[2]).toBeCloseTo(finishedThickness(opts) - drop, 3);
-            expect(rim.boundingBox().min[2]).toBeCloseTo(landing.boundingBox().max[2], 3);
-            for (const piece of [landing, rim, gauge, strip]) piece.delete();
-            expect(Math.abs(overlap.volume())).toBeLessThan(0.01);
-            expect(body.boundingBox().min[1]).toBeCloseTo(-17);
-            expect(modifier.boundingBox().min[1]).toBeGreaterThan(-11);
-            expect(Math.max(body.boundingBox().max[2], detail.boundingBox().max[2])).toBeCloseTo(
-                finishedThickness(opts),
-            );
-            for (const x of [overlap, modifier, detail, body]) x.delete();
-            const plain = build(M, font, plaque, normalize({ dual: false, letters, border: 'none' }));
-            expect(plain.parts.length).toBe(1);
-        });
-    it('keeps both post shafts on the first layer and the tips within 45 degrees in either orientation', () => {
-        const parts = build(M, font, plaque, normalize({ letters: 'inlay' })).parts.map(solid);
-        const solidPlaque = M.Manifold.union(parts);
-        expect(solidPlaque.boundingBox().max[2]).toBeCloseTo(2.42);
-        for (const down of [false, true]) {
-            let last = [0, 0];
-            for (let layer = 0; layer < 12; layer++) {
-                const z = 0.1 + layer * 0.2;
-                const slice = solidPlaque.slice(down ? plaqueThickness - z : z);
-                const contours = slice.toPolygons();
-                expect(contours).toHaveLength(1);
-                const lengths = [-12.5, 12.5].map((center) =>
-                    Math.max(...contours[0].filter(([x]) => Math.abs(x - center) < 4.7).map(([, y]) => -y - 11)),
+    for (const borderPosition of ['inset', 'perimeter'] as const) {
+        for (const letters of ['inlay', 'raised', 'recessed'] as const) {
+            it('generates separate color volumes for ' + borderPosition + ' ' + letters, () => {
+                const opts = normalize({ letters, border: 'inlay', borderPosition });
+                const model = build(M, font, plaque, opts);
+                expect(model.parts.map((p) => p.role)).toEqual(['body', 'detail']);
+                const [body, detail] = model.parts.map(solid);
+                const edge = borderPosition === 'inset' ? 30.6 : letters === 'raised' ? 31.84 : 32;
+                expect(detail.boundingBox().max[0]).toBeCloseTo(edge, 3);
+                expect(detail.boundingBox().min[1]).toBeCloseTo(21 - edge, 3);
+                const overlap = body.intersect(detail);
+                // Sample the vertical border band away from every text glyph.
+                const strip = M.Manifold.cube([0.3, 1, 5]);
+                const gauge = strip.translate(
+                    borderPosition === 'inset' ? 30 : letters === 'raised' ? 31 : 31.4,
+                    -0.5,
+                    0,
                 );
-                for (const [i, extension] of lengths.entries()) {
-                    expect(extension).toBeGreaterThan(4.4);
-                    if (layer) expect(extension - last[i]).toBeLessThan(0.201);
-                }
-                last = lengths;
-                slice.delete();
-            }
+                const rim = detail.intersect(gauge);
+                const landing = body.intersect(gauge);
+                const drop = letters === 'recessed' ? 0.4 : 0;
+                expect(rim.boundingBox().max[2]).toBeCloseTo(finishedThickness(opts) - drop, 3);
+                expect(rim.boundingBox().min[2]).toBeCloseTo(landing.boundingBox().max[2], 3);
+                for (const piece of [landing, rim, gauge, strip]) piece.delete();
+                expect(Math.abs(overlap.volume())).toBeLessThan(0.01);
+                expect(body.boundingBox().min[1]).toBeCloseTo(-17);
+                expect(Math.max(body.boundingBox().max[2], detail.boundingBox().max[2])).toBeCloseTo(
+                    finishedThickness(opts),
+                );
+                for (const x of [overlap, detail, body]) x.delete();
+                const plain = build(M, font, plaque, normalize({ dual: false, letters, border: 'none' }));
+                expect(plain.parts.length).toBe(1);
+            });
         }
-        for (const obj of [...parts, solidPlaque]) obj.delete();
+        it('keeps both post shafts connected on every ' + borderPosition + ' inlay layer in both orientations', () => {
+            const parts = build(M, font, plaque, normalize({ letters: 'inlay', borderPosition })).parts.map(solid);
+            const solidPlaque = M.Manifold.union(parts);
+            expect(solidPlaque.boundingBox().max[2]).toBeCloseTo(2.42);
+            for (const down of [false, true]) {
+                let last = [0, 0];
+                for (let layer = 0; layer < 12; layer++) {
+                    const z = 0.1 + layer * 0.2;
+                    const slice = solidPlaque.slice(down ? plaqueThickness - z : z);
+                    const contours = slice.toPolygons();
+                    expect(contours).toHaveLength(1);
+                    const lengths = [-12.5, 12.5].map((center) =>
+                        Math.max(...contours[0].filter(([x]) => Math.abs(x - center) < 4.7).map(([, y]) => -y - 11)),
+                    );
+                    for (const [i, extension] of lengths.entries()) {
+                        expect(extension).toBeGreaterThan(4.4);
+                        if (layer) expect(extension - last[i]).toBeLessThan(0.201);
+                    }
+                    last = lengths;
+                    slice.delete();
+                }
+            }
+            for (const obj of [...parts, solidPlaque]) obj.delete();
+        });
+    }
+    it('keeps raised perimeter borders in the base color when selected', () => {
+        for (const dual of [true, false]) {
+            const opts = normalize({ border: 'raised', borderPosition: 'perimeter', dual });
+            const parts = build(M, font, plaque, opts).parts.map(solid);
+            const probe = M.Manifold.cube([0.2, 1, 4]);
+            const gauge = probe.translate(31, -0.5, 0);
+            const edge = parts[0].intersect(gauge);
+            expect(edge.boundingBox().max[2]).toBeCloseTo(3.02, 3);
+            expect(parts).toHaveLength(dual ? 2 : 1);
+            if (dual) {
+                expect(parts[1].boundingBox().max[0]).toBeLessThan(30);
+            }
+            for (const obj of [edge, gauge, probe, ...parts]) obj.delete();
+        }
     });
-    it('assigns P1S defaults, texture modifiers and tower locations without per-object supports', () => {
-        const down = build(M, font, plaque, normalize({ letters: 'inlay', down: true, fuzzy: true }));
+    it('ignores the saved position when the border is off', () => {
+        const inset = build(M, font, plaque, normalize({ border: 'none' }));
+        const outside = build(M, font, plaque, normalize({ border: 'none', borderPosition: 'perimeter' }));
+        expect(outside).toEqual(inset);
+    });
+    it('assigns P1S defaults and tower locations without supports or texture modifiers', () => {
+        const down = build(M, font, plaque, normalize({ letters: 'inlay', down: true, borderPosition: 'perimeter' }));
         const box = boxModel(M, 8, '#11100A');
         const files = unzipSync(
             archive([
@@ -164,7 +204,7 @@ describe('plaque editor', () => {
         const cfg = strFromU8(files['Metadata/model_settings.config']);
         expect(cfg.match(/<plate>/g)).toHaveLength(2);
         expect(cfg).not.toContain('enable_support');
-        expect(cfg.match(/modifier_part/g)).toHaveLength(1);
+        expect(cfg).not.toMatch(/modifier_part|fuzzy_skin/);
         expect(cfg).toContain('Ink &amp; Sky &lt;Blue&gt;');
         const project = JSON.parse(strFromU8(files['Metadata/project_settings.config']));
         expect(project).toMatchObject({
@@ -188,7 +228,7 @@ describe('box fit', () => {
         it(
             'fits the posts, shoulders and ' + letters + ' lettering in the same slots',
             () => {
-                const opts = normalize({ letters });
+                const opts = normalize({ letters, borderPosition: 'perimeter' });
                 const parts = build(M, font, plaque, opts).parts.map(solid);
                 const sample = M.Manifold.union(parts);
                 const upright = sample.rotate([90, 0, 0]);

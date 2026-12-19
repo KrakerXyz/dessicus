@@ -104,10 +104,16 @@ export function build(M: ManifoldToplevel, font: Font, p: Plaque, s: Settings): 
     try {
         const face = plaqueThickness,
             top = finishedThickness(s);
+        const perimeter = s.border !== 'none' && s.borderPosition === 'perimeter';
+        const outline = (inset: number, radius = 1.65) => rounded(64 - 2 * inset, 22 - 2 * inset, radius);
+        const band = (inset: number, h: number) => outline(inset).map(([x, y]): Vec3 => [x, y, h]);
+        // A perimeter stripe meets the side walls. Move the bevel onto the raised rim
+        // so that a face-down inlay stays flat right up to the posts.
         const bevel = 0.52;
-        const band = (inset: number, h: number) =>
-            rounded(64 - inset * 2, 22 - inset * 2, 1.65).map(([x, y]): Vec3 => [x, y, h]);
-        const parts = [hull([...band(0, 0), ...band(0, face - bevel), ...band(bevel, face)])];
+        const panel = perimeter
+            ? lift(section([outline(0)]), 0, face)
+            : hull([...band(0, 0), ...band(0, face - bevel), ...band(bevel, face)]);
+        const parts = [panel];
         for (const center of [-12.5, 12.5]) {
             const rings = feet.map(([d, w, t]) =>
                 rounded(w, t, 0.29).map(([x, z]): Vec3 => [center + x, d - 11, z + t / 2]),
@@ -115,12 +121,20 @@ export function build(M: ManifoldToplevel, font: Font, p: Plaque, s: Settings): 
             for (let i = 1; i < rings.length; i++) parts.push(hull([...rings[i - 1], ...rings[i]]));
         }
         let body = use(M.Manifold.union(parts));
-        function apply(shape: CrossSection, style: 'raised' | 'inlay' | 'recessed', dual: boolean) {
+        function apply(shape: CrossSection, style: 'raised' | 'inlay' | 'recessed', dual: boolean, taper?: Manifold) {
             if (shape.isEmpty()) throw Error('invalid');
             if (style === 'raised') {
+                const raised = (from: number, to: number) => {
+                    const part = lift(shape, from, to);
+                    return taper ? use(part.intersect(taper)) : part;
+                };
                 const split = dual ? Math.max(face, top - 0.44) : top;
-                if (split > face) body = use(body.add(lift(shape, face - 0.025, split)));
-                if (dual) paint.push(lift(shape, split, top));
+                if (split > face) {
+                    body = use(body.add(raised(face - 0.025, split)));
+                }
+                if (dual) {
+                    paint.push(raised(split, top));
+                }
             } else {
                 const depth = style === 'inlay' ? 0.6 : dual ? 0.92 : 0.48;
                 body = use(body.subtract(lift(shape, face - depth, face + 0.03)));
@@ -162,8 +176,16 @@ export function build(M: ManifoldToplevel, font: Font, p: Plaque, s: Settings): 
         const text = use(section(letters).simplify(0.018));
         apply(text, s.letters, s.dual);
         if (s.border !== 'none') {
-            const line = section([rounded(61.2, 19.2, 1.62), rounded(59.45, 17.45, 0.76).reverse()]);
-            apply(line, s.letters, s.dual && s.border !== 'raised');
+            // Keep the same 0.875 mm line on the visible face in both positions.
+            const rise = top - face;
+            const line = perimeter
+                ? section([outline(0), outline(rise + 0.875, 1.65 - 0.875).reverse()])
+                : section([rounded(61.2, 19.2, 1.62), rounded(59.45, 17.45, 0.76).reverse()]);
+            const taper =
+                perimeter && rise > 0
+                    ? hull([...band(0, face - 0.03), ...band(0, face), ...band(rise, top)])
+                    : undefined;
+            apply(line, s.letters, s.dual && s.border !== 'raised', taper);
         }
         const output: Part[] = [];
         function emit(solid: Manifold, role: Part['role']) {
@@ -178,11 +200,6 @@ export function build(M: ManifoldToplevel, font: Font, p: Plaque, s: Settings): 
         }
         emit(body, 'body');
         if (paint.length) emit(use(M.Manifold.union(paint)), 'detail');
-        if (s.fuzzy) {
-            // The lower edge of the modifier stops at the shoulder. Never texture the posts.
-            const mod = use(use(M.Manifold.cube([66, 22.96, face])).translate(-33, -10.96, 0));
-            emit(mod, 'modifier');
-        }
         return { parts: output, colors: paint.length ? [p.color, inkColor(p)] : [p.color] };
     } finally {
         resources.reverse().forEach((v) => v.delete());

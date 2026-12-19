@@ -17,8 +17,8 @@ for (const [index, code] of ['10301', '10604', '10100', '11601'].entries()) {
     const s = normalize(
         [
             defaults,
-            { dual: false, letters: 'recessed', border: 'none', fuzzy: true },
-            { letters: 'inlay', border: 'inlay', down: true },
+            { dual: false, letters: 'recessed', border: 'none' },
+            { letters: 'inlay', border: 'inlay', borderPosition: 'perimeter', down: true },
             { letters: 'recessed', border: 'contrast' },
         ][index] as typeof defaults,
     );

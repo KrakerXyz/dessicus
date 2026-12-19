@@ -87,8 +87,16 @@ try {
         await page.locator('[data-wiz-name*="nozzle"],[data-wiz-name="layer"],[data-wiz-name="printer"]').count(),
         0,
     );
+    assert.equal(await action('fuzzy').count(), 0);
+    assert.equal(await action('border_inset').getAttribute('aria-pressed'), 'true');
     await shoot('main');
     await verifyReset();
+    const canvas = page.locator('.viewport canvas');
+    const inset = await canvas.evaluate((c) => c.toDataURL());
+    await action('border_perimeter').click();
+    await ready();
+    assert.notEqual(await canvas.evaluate((c) => c.toDataURL()), inset);
+    await shoot('perimeter');
     await action('single').click();
     await ready();
     await shoot('single');
@@ -99,9 +107,11 @@ try {
     assert.equal(await action('border').inputValue(), 'recessed');
     await ready();
     await action('border').selectOption('none');
+    assert.equal(await action('border_perimeter').count(), 0);
     await action('letters_inlay').click();
     assert.equal(await action('border').inputValue(), 'none');
     await action('border').selectOption('inlay');
+    assert.equal(await action('border_perimeter').getAttribute('aria-pressed'), 'true');
     await action('letters_raised').click();
     assert.equal(await action('border').inputValue(), 'contrast');
     await action('add_plaque').click();
@@ -112,7 +122,10 @@ try {
     assert.equal(await action('border').inputValue(), 'inlay');
     await action('face_down').click();
     assert.equal(await action('border').inputValue(), 'inlay');
-    await action('fuzzy').click();
+    assert.equal(await action('border_perimeter').getAttribute('aria-pressed'), 'true');
+    await action('border_inset').click();
+    assert.equal(await action('border_inset').getAttribute('aria-pressed'), 'true');
+    await action('border_perimeter').click();
     await action('font').click();
     const previews = await page.evaluate(async () => {
         await document.fonts.ready;
@@ -144,6 +157,7 @@ try {
     assert.equal(await page.locator('.styles').count(), 0);
     assert.equal(await action('font').count(), 0);
     assert.equal(await action('fuzzy').count(), 0);
+    assert.equal(await action('border_inset').count(), 0);
     assert.equal(await action('box_thickness').count(), 0);
     assert.match(await page.locator('.box-fit').innerText(), /3\.72 mm/);
     await action('design_plaques').click();
@@ -165,6 +179,7 @@ try {
         const key = 'dessicus:studio:v1';
         const previous = JSON.parse(localStorage.getItem(key));
         previous.boxThickness = 3.32;
+        previous.options.fuzzy = true;
         Object.assign(previous.options, {
             thickness: 3.32,
             printer: 'H2D',
@@ -177,7 +192,8 @@ try {
     await page.reload({ waitUntil: 'networkidle' });
     const restored = await page.evaluate(() => JSON.parse(localStorage.getItem('dessicus:studio:v1')));
     assert.ok(!('boxThickness' in restored));
-    for (const key of ['thickness', 'printer', 'nozzle', 'letterNozzle', 'layer'])
+    assert.equal(restored.options.borderPosition, 'perimeter');
+    for (const key of ['fuzzy', 'thickness', 'printer', 'nozzle', 'letterNozzle', 'layer'])
         assert.ok(!(key in restored.options));
     await ready();
     assert.equal(await action('slots').inputValue(), '14');
@@ -229,7 +245,13 @@ try {
     const archive = unzipSync(readFileSync(join(dir, 'dessicus-web.3mf')));
     const settings = strFromU8(archive['Metadata/model_settings.config']);
     assert.equal(settings.match(/<plate>/g)?.length, 3);
-    assert.equal(settings.match(/modifier_part/g)?.length, 2);
+    assert.doesNotMatch(settings, /modifier_part|fuzzy_skin/);
+    assert.equal(settings.match(/subtype="normal_part"/g)?.length, 5);
+    for (const n of [1, 2]) {
+        const xml = strFromU8(archive['3D/Objects/object_' + n + '.model']);
+        const detail = xml.split('<object id="')[2];
+        assert.match(detail, /<vertex x="32" /);
+    }
     assert.ok(settings.includes('14-slot storage box'));
     assert.ok(!settings.includes('enable_support'));
     const profile = JSON.parse(strFromU8(archive['Metadata/project_settings.config']));
@@ -249,6 +271,8 @@ try {
     assert.ok(fits, 'Font list must fit on mobile');
     await page.keyboard.press('Escape');
     await page.setViewportSize({ width: 320, height: 750 });
+    assert.equal(await action('border_perimeter').getAttribute('aria-pressed'), 'true');
+    assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
     await action('font').click();
     await action('font_grotesk').click();
     assert.ok(await page.locator('.picker-trigger .sample').evaluate((n) => n.clientWidth >= n.scrollWidth));

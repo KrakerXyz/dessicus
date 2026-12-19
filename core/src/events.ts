@@ -36,10 +36,12 @@ const generated = z
         down: z.boolean(),
         letters: z.enum(['inlay', 'recessed', 'raised']),
         border: z.enum(['none', 'raised', 'inlay', 'contrast', 'recessed']),
+        borderPosition: z.enum(['inset', 'perimeter']).optional(),
         font: z.enum(fontIds),
         layout: z.enum(['classic', 'centered', 'stacked']),
         thickness: z.number().min(2.42).max(3.32),
-        fuzzy: z.boolean(),
+        // Older browser tabs may still submit the retired texture flag.
+        fuzzy: z.boolean().optional(),
         printer: z.enum(['P1S', 'H2C', 'H2D', 'H3C']).optional(),
         nozzle: legacyNozzle.optional(),
         letterNozzle: legacyNozzle.optional(),

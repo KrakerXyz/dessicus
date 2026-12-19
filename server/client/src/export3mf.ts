@@ -80,12 +80,10 @@ export function archive(plates: Plate[]): Uint8Array {
             faces = 0,
             height = 0;
         for (const part of model.parts)
-            if (part.role !== 'modifier')
-                for (let j = 2; j < part.verts.length; j += 3) height = Math.max(height, part.verts[j]);
+            for (let j = 2; j < part.verts.length; j += 3) height = Math.max(height, part.verts[j]);
         const tool = (k: number) => colors.indexOf(model.colors[k].toUpperCase()) + 1;
         for (const part of model.parts) {
             const id = next++,
-                modifier = part.role === 'modifier',
                 count = part.indices.length / 3;
             faces += count;
             solids += mesh(part, id, down, height);
@@ -99,31 +97,18 @@ export function archive(plates: Plate[]): Uint8Array {
                 '" transform="' +
                 identity +
                 '0 0 0"/>';
-            const info = modifier
-                ? meta('fuzzy_skin', 'external') +
-                  meta('fuzzy_skin_thickness', '0.12') +
-                  meta('fuzzy_skin_point_distance', '0.6')
-                : meta('extruder', tool(part.role === 'detail' ? 1 : 0));
             parts +=
                 '<part id="' +
                 id +
-                '" subtype="' +
-                (modifier ? 'modifier_part' : 'normal_part') +
-                '" uuid="' +
+                '" subtype="normal_part" uuid="' +
                 uid() +
                 '">' +
                 meta(
                     'name',
-                    modifier
-                        ? 'Fuzzy edges - plaque only'
-                        : part.role === 'detail'
-                            ? 'Contrast details'
-                            : item.box
-                                ? 'Storage box'
-                                : 'Plaque and posts',
+                    part.role === 'detail' ? 'Contrast details' : item.box ? 'Storage box' : 'Plaque and posts',
                 ) +
                 meta('matrix', '1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1') +
-                info +
+                meta('extruder', tool(part.role === 'detail' ? 1 : 0)) +
                 '<mesh_stat face_count="' +
                 count +
                 '" edges_fixed="0" degenerate_facets="0" facets_removed="0" facets_reversed="0" backwards_edges="0"/></part>';

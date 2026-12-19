@@ -215,10 +215,6 @@
                             The project uses a P1S 0.4 mm layout with PLA presets. In Bambu Studio, select your printer,
                             plate and filament profiles before slicing.
                         </p>
-                        <p v-if="!isBox && settings.fuzzy">
-                            Fuzzy skin textures the outer edges of the plaque only. The posts and flat lettering stay
-                            smooth.
-                        </p>
                     </div>
                 </div>
             </div>
@@ -472,21 +468,22 @@
                             </select>
                         </label>
                     </div>
-                    <div class="toggle-row">
-                        <div>
-                            <strong>Fuzzy skin</strong>
-                            <small>Plaque edges only</small>
+                    <div v-if="settings.border !== 'none'" class="control">
+                        <div id="border-position-label" class="label">
+                            Border position
                         </div>
-                        <button
-                            class="switch"
-                            role="switch"
-                            aria-label="Fuzzy skin"
-                            :aria-checked="settings.fuzzy"
-                            data-wiz-name="fuzzy"
-                            @click="style({ fuzzy: !settings.fuzzy })"
-                        >
-                            <span />
-                        </button>
+                        <div class="segments" role="group" aria-labelledby="border-position-label">
+                            <button
+                                v-for="position in borderPositions"
+                                :key="position"
+                                :aria-pressed="settings.borderPosition === position"
+                                :data-wiz-name="'border_' + position"
+                                @click="style({ borderPosition: position })"
+                            >
+                                <span :class="['border-sample', position]" aria-hidden="true"></span>
+                                {{ title(position) }}
+                            </button>
+                        </div>
                     </div>
                 </section>
             </aside>
@@ -598,6 +595,7 @@ const library = ref(false),
     nameInput = ref<HTMLInputElement>();
 const repo = 'https://github.com/KrakerXyz/dessicus';
 const styles = ['raised', 'recessed', 'inlay'] as const,
+    borderPositions = ['inset', 'perimeter'] as const,
     inks = ['auto', 'black', 'white'] as const;
 const caption = computed(() =>
     isBox.value

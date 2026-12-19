@@ -101,7 +101,6 @@ nav,
 .section-head,
 .stage-top,
 .stage-bottom,
-.toggle-row,
 footer,
 .modal-heading,
 .modal-foot,
@@ -786,36 +785,22 @@ input[type='color']::-webkit-color-swatch {
     background: linear-gradient(90deg, currentColor 25%, #b0b4c9 25% 75%, currentColor 75%);
     border-bottom: 2px solid currentColor;
 }
-.toggle-row {
-    margin-top: 20px;
-    padding-top: 16px;
-    border-top: 1px solid #ebebf2;
+.border-sample {
+    width: 23px;
+    height: 15px;
+    border: 2px solid currentColor;
+    border-radius: 4px;
 }
-.toggle-row strong {
-    font-size: 13px;
-    font-weight: 600;
+.border-sample.inset {
+    border: 1px solid color-mix(in srgb, currentColor 45%, transparent);
+    padding: 2px;
 }
-.switch {
-    width: 38px;
-    height: 22px;
-    border-radius: 16px;
-    padding: 3px;
-    background: #cacddd;
-    justify-content: flex-start;
-}
-.switch span {
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    background: white;
-    box-shadow: 0 1px 3px #0002;
-    transition: transform 0.15s;
-}
-.switch[aria-checked='true'] {
-    background: var(--accent);
-}
-.switch[aria-checked='true'] span {
-    transform: translateX(16px);
+.border-sample.inset::after {
+    content: '';
+    display: block;
+    height: 100%;
+    border-radius: 2px;
+    box-shadow: inset 0 0 0 1.5px currentColor;
 }
 .slot-choices {
     margin-top: 14px;

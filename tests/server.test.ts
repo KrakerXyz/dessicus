@@ -43,8 +43,13 @@ afterAll(async () => {
 });
 it('accepts generated free-form data only in the generation schema', () => {
     expect(batch.safeParse(payload).success).toBe(true);
+    expect(
+        batch.safeParse({ ...data, events: [{ ...e, attributes: { ...e.attributes, borderPosition: 'custom' } }] })
+            .success,
+    ).toBe(false);
     for (const attrs of [
-        { thickness: 2.42, letters: 'inlay', down: true, border: 'inlay' },
+        { thickness: 2.42, letters: 'inlay', down: true, border: 'inlay', borderPosition: 'perimeter' },
+        { borderPosition: undefined, fuzzy: true },
         { thickness: 3.175, printer: 'H2D', nozzle: 0.4, letterNozzle: 0.2, layer: 0.1 },
     ]) {
         expect(

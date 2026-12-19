@@ -211,14 +211,13 @@ function update() {
     }
     const center = new T.Box3();
     for (const part of props.model.parts) {
-        if (part.role !== 'modifier') center.union(new T.Box3().setFromArray(part.verts));
+        center.union(new T.Box3().setFromArray(part.verts));
     }
     center.getSize(size);
     const extent = size.length() * 0.55;
     Object.assign(sun.shadow.camera, { top: extent, right: extent, bottom: -extent, left: -extent, near: 1, far: 390 });
     sun.shadow.camera.updateProjectionMatrix();
     for (const part of props.model.parts) {
-        if (part.role === 'modifier') continue;
         const geometry = new T.BufferGeometry();
         geometry.setAttribute('position', new T.BufferAttribute(part.verts, 3));
         geometry.setIndex(new T.BufferAttribute(part.indices, 1));

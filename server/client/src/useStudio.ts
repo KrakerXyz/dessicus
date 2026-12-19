@@ -177,6 +177,7 @@ export function useStudio() {
         if (down) {
             report = entries.map((p, i) => ({
                 ...s,
+                borderPosition: s.border === 'none' ? undefined : s.borderPosition,
                 thickness: finishedThickness(s),
                 ...{
                     number: i + 1,
@@ -206,7 +207,7 @@ export function useStudio() {
                     down: false,
                     letters: 'recessed',
                     border: 'none',
-                    fuzzy: false,
+                    borderPosition: undefined,
                 });
         }
         worker.postMessage({
