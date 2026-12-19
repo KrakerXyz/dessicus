@@ -214,6 +214,7 @@ describe('plaque editor', () => {
         expect(project).toMatchObject({
             printer_settings_id: 'Bambu Lab H2S 0.4 nozzle',
             print_settings_id: '0.20mm Standard @BBL H2S',
+            curr_bed_type: 'Textured PEI Plate',
             printable_area: ['0x0', '340x0', '340x320', '0x320'],
             printable_height: '340',
             nozzle_diameter: ['0.4'],
@@ -327,6 +328,8 @@ describe('Bambu library presets', () => {
             expect(selected?.material).toBe(choice.material);
             const profile = profileFor(selected?.material);
             expect(profile?.name).toContain('@BBL H2S');
+            expect(Number(profile?.textured)).toBeGreaterThan(0);
+            expect(Number(profile?.texturedFirst)).toBeGreaterThan(0);
             const { slots } = projectFilaments([{ parts: [], colors: [item.color], library: selected }]);
             expect(slots[0].profile.id).toBe(profile?.id);
             found.add(slots[0].profile.id);

@@ -212,8 +212,8 @@
                     <div>
                         <strong>Before printing</strong>
                         <p>
-                            The project uses an H2S 0.4 mm layout for 1.75 mm filament. Confirm your printer, plate,
-                            filament presets and AMS assignments in Bambu Studio before slicing.
+                            Downloads use an H2S 0.4 mm nozzle, 1.75 mm filament and a textured PEI plate. Confirm your
+                            printer, plate, filament presets and AMS assignments in Bambu Studio before slicing.
                         </p>
                     </div>
                 </div>

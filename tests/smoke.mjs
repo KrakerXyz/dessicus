@@ -257,6 +257,7 @@ try {
     const profile = JSON.parse(strFromU8(archive['Metadata/project_settings.config']));
     assert.equal(profile.printer_settings_id, 'Bambu Lab H2S 0.4 nozzle');
     assert.equal(profile.layer_height, '0.2');
+    assert.equal(profile.curr_bed_type, 'Textured PEI Plate');
     assert.deepEqual(profile.nozzle_diameter, ['0.4']);
     assert.equal(profile.enable_support, '0');
     await page.setViewportSize({ width: 390, height: 844 });
@@ -306,6 +307,9 @@ try {
     const mapped = unzipSync(readFileSync(path));
     const project = JSON.parse(strFromU8(mapped['Metadata/project_settings.config']));
     assert.deepEqual(project.filament_self_index, ['1', '2', '3', '4']);
+    assert.equal(project.curr_bed_type, 'Textured PEI Plate');
+    assert.ok(project.textured_plate_temp.every((temp) => Number(temp) > 0));
+    assert.ok(project.textured_plate_temp_initial_layer.every((temp) => Number(temp) > 0));
     assert.deepEqual(project.filament_ids, ['GFA01', 'GFA00', 'GFA00', 'GFA06']);
     assert.deepEqual(project.filament_colour, ['#DE4343', '#000000', '#3F8E43', '#F4A925']);
     await pickMaterial('browse', '76100');

@@ -194,6 +194,8 @@ export function archive(plates: Plate[]): Uint8Array {
             printer_settings_id: 'Bambu Lab H2S 0.4 nozzle',
             printer_variant: '0.4',
             print_settings_id: '0.20mm Standard @BBL H2S',
+            // Studio can fall back to a Cool Plate, which excludes several engineering filaments.
+            curr_bed_type: 'Textured PEI Plate',
             nozzle_diameter: ['0.4'],
             printable_area: ['0x0', bed.width + 'x0', bed.width + 'x' + bed.depth, '0x' + bed.depth],
             printable_height: String(bed.height),
