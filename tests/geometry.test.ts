@@ -164,6 +164,7 @@ describe('plaque editor', () => {
         const files = unzipSync(archive([{ model, down: false, name: 'Orange' }, box], options));
         const project = JSON.parse(strFromU8(files['Metadata/project_settings.config']));
         expect(project.multi_nozzle_diameter_mode).toEqual('1');
+        expect(project.flush_volumes_matrix).toHaveLength(2 * 3 * 3);
         expect(project.filament_colour).toEqual([plaque.color.toUpperCase(), '#111111', '#111111']);
         expect(project.filament_diameter_map).toEqual(['0.4', '0.2', '0.4']);
         expect(project.filament_map).toEqual(['1', '2', '1']);
@@ -175,6 +176,8 @@ describe('plaque editor', () => {
         const boxOnly = JSON.parse(strFromU8(unzipSync(archive([box], options))['Metadata/project_settings.config']));
         expect(boxOnly.multi_nozzle_diameter_mode).toBe('0');
         expect(boxOnly.filament_diameter_map).toEqual(['0.4']);
+        expect(boxOnly.flush_volumes_matrix).toEqual(['0', '0']);
+        expect(boxOnly.flush_multiplier).toEqual(['1', '1']);
     });
     it('maps H3C lettering to a second hotend on the same extruder', () => {
         const opts = normalize({ printer: 'H3C', nozzle: 0.6, letterNozzle: 0.2 });

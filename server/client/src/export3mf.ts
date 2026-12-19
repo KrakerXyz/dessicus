@@ -258,8 +258,13 @@ export function archive(plates: Plate[], options: PrintSetup = initialSetup): Ui
             filament_volume_map: perColor('0'),
             filament_is_support: perColor('0'),
             filament_diameter: perColor('1.75'),
-            flush_volumes_matrix: colors.flatMap((a) =>
-                colors.map((b) => (a === b ? '0' : b === '#FFFFFF' ? '800' : b === '#111111' ? '320' : '600')),
+            // Studio indexes a full color-to-color purge matrix per extruder, even with just one color.
+            flush_multiplier: profile.nozzle_diameter.map(() => '1'),
+            flush_multiplier_fast: profile.nozzle_diameter.map(() => '1.2'),
+            flush_volumes_matrix: profile.nozzle_diameter.flatMap(() =>
+                colors.flatMap((a) =>
+                    colors.map((b) => (a === b ? '0' : b === '#FFFFFF' ? '800' : b === '#111111' ? '320' : '600')),
+                ),
             ),
             flush_volumes_vector: colors.flatMap(() => ['140', '140']),
             different_settings_to_system: Array(colors.length + 2).fill(''),

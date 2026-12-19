@@ -297,6 +297,7 @@ try {
         assert.equal(boxProfile.print_settings_id, '0.12mm Balanced Quality @BBL H2C 0.2 nozzle');
         assert.equal(boxProfile.multi_nozzle_diameter_mode, '0');
         assert.deepEqual(boxProfile.filament_diameter_map, ['0.2']);
+        assert.deepEqual(boxProfile.flush_volumes_matrix, ['0', '0']);
         console.log('Verified H2C box-only download with a custom layer height');
     }
     await page.waitForTimeout(2300);
