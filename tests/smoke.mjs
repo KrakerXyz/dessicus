@@ -82,7 +82,7 @@ try {
     assert.equal(await page.locator('h1').textContent(), name);
     assert.equal(await page.locator('.queue [data-wiz-name="download"]').count(), 1);
     assert.ok(await action('add_box').isVisible());
-    assert.match(await page.locator('.print-note').innerText(), /P1S 0\.4 mm/);
+    assert.match(await page.locator('.print-note').innerText(), /H2S 0\.4 mm/);
     assert.equal(
         await page.locator('[data-wiz-name*="nozzle"],[data-wiz-name="layer"],[data-wiz-name="printer"]').count(),
         0,
@@ -255,7 +255,7 @@ try {
     assert.ok(settings.includes('14-slot storage box'));
     assert.ok(!settings.includes('enable_support'));
     const profile = JSON.parse(strFromU8(archive['Metadata/project_settings.config']));
-    assert.equal(profile.printer_settings_id, 'Bambu Lab P1S 0.4 nozzle');
+    assert.equal(profile.printer_settings_id, 'Bambu Lab H2S 0.4 nozzle');
     assert.equal(profile.layer_height, '0.2');
     assert.deepEqual(profile.nozzle_diameter, ['0.4']);
     assert.equal(profile.enable_support, '0');
@@ -309,11 +309,28 @@ try {
     assert.deepEqual(project.filament_ids, ['GFA01', 'GFA00', 'GFA00', 'GFA06']);
     assert.deepEqual(project.filament_colour, ['#DE4343', '#000000', '#3F8E43', '#F4A925']);
     await pickMaterial('browse', '76100');
-    assert.match(await page.locator('.print-note').innerText(), /PPS-CF/);
+    assert.match(await page.locator('.preset').innerText(), /PPS-CF/);
+    await pickMaterial('browse', '51305');
+    assert.match(await page.locator('.preset').innerText(), /TPU 85A/);
+    await pickMaterial('browse', '13504');
+    assert.match(await page.locator('.preset').innerText(), /Galaxy/);
+    await action('browse').click();
+    await action('catalog_search').fill('2.85');
+    assert.equal(await page.locator('.results button').count(), 0);
+    await action('catalog_search').fill('multi color');
+    assert.equal(await page.locator('.results button').count(), 20);
+    await action('catalog_search').fill('nylon');
+    assert.ok((await page.locator('.results button').count()) >= 11);
+    await action('catalog_filter').selectOption({ label: 'PA-CF' });
+    await page.locator('.results button').first().click();
+    await action('color_name').fill('Carbon');
+    await ready();
+    assert.equal(await action('item').inputValue(), '');
+    assert.match(await page.locator('.preset').innerText(), /Bambu PA-CF/);
     await action('browse').click();
     await action('catalog_custom').click();
     assert.match(await page.locator('.preset').innerText(), /Custom entry/);
-    assert.equal(await page.locator('.print-note .preset-warning').count(), 0);
+    assert.equal(await action('material').inputValue(), '');
     await page.waitForTimeout(2300);
     assert.ok(relay.includes(204));
     assert.ok(relay.every((n) => n === 204));

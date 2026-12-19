@@ -1,6 +1,23 @@
 import { fontIds, type FontId } from './fonts';
 import stock from './filaments.json';
+import factory from './filamentPresets.json';
 export const catalog = stock.toSorted((a, b) => a.material.localeCompare(b.material) || a.name.localeCompare(b.name));
+// A few legacy factory presets have no color-code entry. Present them
+// as material choices and leave their printed item number empty.
+const listed = new Set(catalog.map((row) => row.material));
+export const libraryChoices = [
+    ...catalog,
+    ...factory.presets
+        .filter((row) => !listed.has(row.material))
+        .map((row) => ({
+            code: row.id,
+            material: row.material,
+            name: '',
+            colors: [] as string[],
+        })),
+];
+const choices = new Map(libraryChoices.map((row) => [row.code, row]));
+
 export interface Plaque {
     name: string,
     material: string,
@@ -30,12 +47,15 @@ export const defaults: Settings = {
 };
 export const maxPlates = 12;
 export function fromStock(code: string): Plaque {
-    const row = catalog.find((v) => v.code === code) ?? catalog[0];
+    const row = choices.get(code);
+    if (!row) {
+        throw new Error('Unknown library item');
+    }
     return {
         name: row.name,
         material: row.material,
-        color: row.colors[0],
-        code: row.code,
+        color: row.colors[0] ?? '#000000',
+        code: row.colors.length ? row.code : '',
         ink: 'auto',
         libraryCode: row.code,
     };
@@ -44,14 +64,20 @@ export function libraryItem(p: Plaque) {
     if (p.libraryCode === null) {
         return;
     }
+    const selected = p.libraryCode ? choices.get(p.libraryCode) : undefined;
+    if (selected && !selected.colors.length) {
+        return selected.material === p.material.trim() ? selected : undefined;
+    }
     const code = p.code.trim() || p.libraryCode;
-    const row = catalog.find((item) => item.code === code);
+    const row = code ? choices.get(code) : undefined;
     if (!row || row.material !== p.material.trim()) {
         return;
     }
     // Only infer a link for legacy designs that still match the catalog.
     if (p.libraryCode === undefined) {
-        return row.name === p.name.trim() || row.colors[0] === p.color.toUpperCase() ? row : undefined;
+        return row.colors.length && (row.name === p.name.trim() || row.colors[0] === p.color.toUpperCase())
+            ? row
+            : undefined;
     }
     return p.libraryCode === code ? row : undefined;
 }

@@ -121,7 +121,7 @@ export function useStudio() {
     // Older projects allowed a longer row of narrower slots.
     if (state.value.slots > maxSlots) {
         state.value.slots = maxSlots;
-        notify('Slot count reduced to ' + maxSlots + ' to fit a 256 mm bed.');
+        notify('Slot count reduced to ' + maxSlots + ' to fit the box length limit.');
     }
     function choose(index: number) {
         if (index < state.value.plaques.length) {

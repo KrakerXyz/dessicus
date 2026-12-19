@@ -212,12 +212,8 @@
                     <div>
                         <strong>Before printing</strong>
                         <p>
-                            The project uses a P1S 0.4 mm layout. Confirm your printer, plate, filament presets and AMS
-                            assignments in Bambu Studio before slicing.
-                        </p>
-                        <p v-if="manualMaterials" class="preset-warning">
-                            No P1S 0.4 mm preset for {{ manualMaterials }}. Choose a compatible printer and replace the
-                            PLA Basic placeholder.
+                            The project uses an H2S 0.4 mm layout for 1.75 mm filament. Confirm your printer, plate,
+                            filament presets and AMS assignments in Bambu Studio before slicing.
                         </p>
                     </div>
                 </div>
@@ -287,9 +283,6 @@
                         <template v-if="currentPreset">
                             3MF preset · {{ currentPreset.name.split(' @')[0] }}
                         </template>
-                        <span v-else-if="selectedMaterial" class="preset-warning">
-                            No matching P1S preset · Choose the filament in Bambu Studio.
-                        </span>
                         <template v-else>
                             Custom entry · The 3MF uses PLA Basic as a placeholder.
                         </template>
@@ -607,10 +600,6 @@ const {
 } = useStudio();
 const selectedMaterial = computed(() => current.value && libraryItem(current.value));
 const currentPreset = computed(() => profileFor(selectedMaterial.value?.material));
-const manualMaterials = computed(() => {
-    const materials = state.value.plaques.map((p) => libraryItem(p)?.material);
-    return [...new Set(materials.filter((material) => material && !profileFor(material)))].join(', ');
-});
 const library = ref(false),
     adding = ref(false),
     privacy = ref<HTMLDialogElement>(),
@@ -640,6 +629,7 @@ function openCatalog(create: boolean) {
 function pick(code: string) {
     if (adding.value) add(fromStock(code));
     else setFilament(code);
+    if (!current.value?.name) void nextTick(() => nameInput.value?.focus());
 }
 function custom() {
     const blank = { libraryCode: null, name: '', material: '', code: '', color: '#7061CF', ink: 'auto' as const };

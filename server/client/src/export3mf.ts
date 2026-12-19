@@ -13,6 +13,9 @@ function safe(v: string) {
         .replaceAll('"', '&quot;')
         .replaceAll("'", '&apos;');
 }
+// H2S uses a rectangular bed. Studio spaces plate origins by 120% of
+// the corresponding axis, including rows below the origin.
+const bed = { width: 340, depth: 320, height: 340 };
 const identity = '1 0 0 0 1 0 0 0 1 ';
 const header = '<?xml version="1.0" encoding="UTF-8"?>';
 const modelTag =
@@ -124,8 +127,11 @@ export function archive(plates: Plate[]): Uint8Array {
             '" type="model"><components>' +
             components +
             '</components></object>';
-        const x = 128 + (i % cols) * 307.2,
-            y = 128 - Math.floor(i / cols) * 307.2 + (item.box ? 0 : (down ? -postDepth : postDepth) / 2);
+        const x = bed.width / 2 + (i % cols) * bed.width * 1.2,
+            y =
+                bed.depth / 2 -
+                Math.floor(i / cols) * bed.depth * 1.2 +
+                (item.box ? 0 : (down ? -postDepth : postDepth) / 2);
         items +=
             '<item objectid="' +
             id +
@@ -184,13 +190,13 @@ export function archive(plates: Plate[]): Uint8Array {
             name: 'project_settings',
             version: '02.00.00.00',
             from: 'project',
-            printer_model: 'Bambu Lab P1S',
-            printer_settings_id: 'Bambu Lab P1S 0.4 nozzle',
+            printer_model: 'Bambu Lab H2S',
+            printer_settings_id: 'Bambu Lab H2S 0.4 nozzle',
             printer_variant: '0.4',
-            print_settings_id: '0.20mm Standard @BBL X1C',
+            print_settings_id: '0.20mm Standard @BBL H2S',
             nozzle_diameter: ['0.4'],
-            printable_area: ['0x0', '256x0', '256x256', '0x256'],
-            printable_height: '256',
+            printable_area: ['0x0', bed.width + 'x0', bed.width + 'x' + bed.depth, '0x' + bed.depth],
+            printable_height: String(bed.height),
             filament_colour: colors,
             filament_colour_type: slots.map((slot) => slot.type),
             // With one standard nozzle variant per filament, each slot owns its own
@@ -250,8 +256,8 @@ export function archive(plates: Plate[]): Uint8Array {
             enable_support: '0',
             enable_prime_tower: '1',
             // Large purges into white can run past the back edge at Studio's default position.
-            wipe_tower_x: plates.map(() => '55'),
-            wipe_tower_y: plates.map(() => '170'),
+            wipe_tower_x: plates.map(() => String(bed.width / 2 - 73)),
+            wipe_tower_y: plates.map(() => String(bed.depth / 2 + 42)),
         }),
     );
     return zipSync(files, { level: 5 });

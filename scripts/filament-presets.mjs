@@ -1,5 +1,5 @@
 // Rebuild from Bambu Studio's system/BBL.json and bundled presets. Read only
-// the data needed by a 0.4 mm P1S project; never include G-code or user presets.
+// the data needed by a 0.4 mm H2S project; never include G-code or user presets.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 const read = (path) => JSON.parse(readFileSync(path, 'utf8'));
@@ -7,7 +7,7 @@ const system = process.argv[2];
 if (!system) throw new Error('Pass the path to the Bambu Studio system directory');
 const index = read(join(system, 'BBL.json'));
 const root = join(system, 'BBL');
-const library = read(join(root, 'filament', 'filaments_color_codes.json')).data;
+const colors = read(join(root, 'filament', 'filaments_color_codes.json')).data;
 const files = new Map(index.filament_list.map(({ name, sub_path }) => [name, sub_path]));
 const cache = new Map();
 function resolve(name) {
@@ -20,26 +20,36 @@ function resolve(name) {
     return profile;
 }
 const byId = new Map();
+const sizes = new Map();
 for (const name of files.keys()) {
     if (!name.startsWith('Bambu ')) continue;
     const p = resolve(name);
-    if (p.instantiation !== 'true' || !p.compatible_printers?.includes('Bambu Lab P1S 0.4 nozzle')) continue;
+    if (p.instantiation !== 'true') continue;
+    if (!sizes.has(p.filament_id)) sizes.set(p.filament_id, new Set());
+    sizes.get(p.filament_id).add(p.filament_diameter?.[0]);
+    if (!p.compatible_printers?.includes('Bambu Lab H2S 0.4 nozzle')) continue;
     if (!p.filament_id || byId.has(p.filament_id)) throw new Error('Missing or ambiguous preset for ' + name);
     byId.set(p.filament_id, p);
 }
+const library = colors.filter((row) => sizes.get(row.fila_id)?.has('1.75'));
 const materials = new Map();
 for (const { fila_type: material, fila_id: id } of library) {
     if (materials.has(material) && materials.get(material) !== id) throw new Error('Ambiguous material ' + material);
     materials.set(material, id);
 }
 const presets = [];
-const manual = [];
+// Some factory presets (e.g. PA-CF) have no current item numbers or swatches.
+const listed = new Set(materials.values());
+for (const [id, p] of byId) {
+    if (!listed.has(id) && p.filament_diameter[0] === '1.75') {
+        const material = p.name.slice('Bambu '.length).split(' @')[0];
+        if (materials.has(material)) throw Error('Duplicate material ' + material);
+        materials.set(material, id);
+    }
+}
 for (const [material, id] of [...materials].sort(([a], [b]) => a.localeCompare(b, 'en'))) {
     const p = byId.get(id);
-    if (!p) {
-        manual.push({ material, id });
-        continue;
-    }
+    if (!p) throw new Error('No matching H2S preset for ' + material);
     // The first variant is the standard nozzle. No high-flow tool is selected.
     const value = (key, fallback) => {
         const v = p[key]?.[0] ?? fallback;
@@ -92,4 +102,4 @@ for (const { fila_color_code: code, fila_color, fila_color_type } of library) {
     if (!type) throw new Error('Unknown swatch type for ' + code);
     swatches.push({ code, type, colors });
 }
-console.log(JSON.stringify({ version: index.version, presets, manual, swatches }, null, 4));
+console.log(JSON.stringify({ version: index.version, presets, swatches }, null, 4));

@@ -9,7 +9,7 @@
             <div class="modal-heading">
                 <div>
                     <h2>Bambu Lab filaments</h2>
-                    <p>{{ catalog.length }} colors across {{ materials.length }} materials</p>
+                    <p>{{ catalog.length }} colors · {{ materials.length }} material presets</p>
                 </div>
                 <button
                     class="icon"
@@ -45,6 +45,7 @@
                     @click="pick(item.code)"
                 >
                     <span
+                        v-if="item.colors.length"
                         class="library-chip"
                         :style="{
                             background:
@@ -53,9 +54,11 @@
                                     : 'linear-gradient(125deg,' + item.colors.join(',') + ')',
                         }"
                     ></span>
+                    <Palette v-else :size="28" />
                     <span class="library-label">
-                        <strong>{{ item.name }}</strong>
-                        <small>{{ item.material }} · {{ item.code }}</small>
+                        <strong>{{ item.name || item.material }}</strong>
+                        <small v-if="item.name">{{ item.material }} · {{ item.code }}</small>
+                        <small v-else>Preset only · Choose your own color and name</small>
                     </span>
                     <Check v-if="chosen === item.code" :size="17" />
                 </button>
@@ -82,23 +85,28 @@
 </template>
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import { Search, X, Type, Check } from '@lucide/vue';
-import { catalog } from '../../../core/src/model';
+import { Search, X, Type, Check, Palette } from '@lucide/vue';
+import { catalog, libraryChoices } from '../../../core/src/model';
 defineProps<{ chosen?: string }>();
 const emit = defineEmits<{ pick: [code: string], dismiss: [], custom: [] }>();
 const term = ref(''),
     material = ref(''),
     modal = ref<HTMLDialogElement>();
-const materials = [...new Set(catalog.map((i) => i.material))];
+const materials = [...new Set(libraryChoices.map((i) => i.material))].sort();
+function searchTags(item: (typeof libraryChoices)[number]) {
+    const nylon = /^(PA|PPA)/.test(item.material) ? 'nylon polyamide' : '';
+    const multi = item.colors.length > 1 ? 'multi multicolor multi-color two color dual colour' : '';
+    return [item.name, item.material, item.code, ...item.colors, nylon, multi].join(' ').toLowerCase();
+}
 const filtered = computed(() =>
-    catalog.filter(
+    libraryChoices.filter(
         (i) =>
             (!material.value || material.value === i.material) &&
             term.value
                 .toLowerCase()
                 .trim()
                 .split(/\s+/)
-                .every((q) => [i.name, i.material, i.code, ...i.colors].join(' ').toLowerCase().includes(q)),
+                .every((q) => searchTags(i).includes(q)),
     ),
 );
 function close() {

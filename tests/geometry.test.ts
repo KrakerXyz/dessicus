@@ -12,6 +12,7 @@ import {
     normalize,
     fromStock,
     libraryItem,
+    libraryChoices,
     contrast,
     type Part,
 } from '../core/src/model';
@@ -195,7 +196,7 @@ describe('plaque editor', () => {
         const outside = build(M, font, plaque, normalize({ border: 'none', borderPosition: 'perimeter' }));
         expect(outside).toEqual(inset);
     });
-    it('assigns P1S defaults and tower locations without supports or texture modifiers', () => {
+    it('assigns H2S defaults and tower locations without supports or texture modifiers', () => {
         const down = build(M, font, plaque, normalize({ letters: 'inlay', down: true, borderPosition: 'perimeter' }));
         const box = boxModel(M, 8, '#11100A');
         const files = unzipSync(
@@ -211,12 +212,15 @@ describe('plaque editor', () => {
         expect(cfg).toContain('Ink &amp; Sky &lt;Blue&gt;');
         const project = JSON.parse(strFromU8(files['Metadata/project_settings.config']));
         expect(project).toMatchObject({
-            printer_settings_id: 'Bambu Lab P1S 0.4 nozzle',
+            printer_settings_id: 'Bambu Lab H2S 0.4 nozzle',
+            print_settings_id: '0.20mm Standard @BBL H2S',
+            printable_area: ['0x0', '340x0', '340x320', '0x320'],
+            printable_height: '340',
             nozzle_diameter: ['0.4'],
             layer_height: '0.2',
             enable_support: '0',
         });
-        expect(project.wipe_tower_y).toEqual(['170', '170']);
+        expect(project.wipe_tower_y).toEqual(['202', '202']);
         expect(project.filament_colour).toHaveLength(3);
         for (const [key, values] of Object.entries(project)) {
             if (key.startsWith('filament_') || key.startsWith('nozzle_temperature'))
@@ -242,13 +246,11 @@ describe('Bambu library presets', () => {
             filament_self_index: ['1', '2', '3', '4'],
             filament_extruder_variant: Array(4).fill('Direct Drive Standard'),
             filament_diameter_map: Array(4).fill('0.4'),
-            filament_settings_id: ['Matte', 'Basic', 'Basic', 'Silk+'].map(
-                (s) => 'Bambu PLA ' + s + ' @BBL P1S 0.4 nozzle',
-            ),
+            filament_settings_id: ['Matte', 'Basic', 'Basic', 'Silk+'].map((s) => 'Bambu PLA ' + s + ' @BBL H2S'),
             filament_type: ['PLA', 'PLA', 'PLA', 'PLA'],
             filament_colour: ['#DE4343', '#000000', '#3F8E43', '#F4A925'],
             nozzle_temperature: ['220', '220', '220', '230'],
-            filament_max_volumetric_speed: ['22', '21', '21', '12'],
+            filament_max_volumetric_speed: ['25', '25', '25', '12'],
         });
     });
     it('deduplicates by material and color and pairs non-PLA with the same material', () => {
@@ -310,17 +312,40 @@ describe('Bambu library presets', () => {
         expect(libraryItem({ ...p, material: 'PLA' })).toBeUndefined();
         expect(libraryItem({ ...p, code: '10502' })).toBeUndefined();
         expect(libraryItem({ ...p, name: 'My custom title', color: '#123456' })?.material).toBe('PLA Silk+');
-        const missing = catalog.filter((row) => !profileFor(libraryItem(fromStock(row.code))?.material));
-        expect(missing).toHaveLength(16);
-        expect([...new Set(missing.map((row) => row.material))].sort()).toEqual([
-            'PPS-CF',
-            'TPU 75A (2.85mm)',
-            'TPU 85A',
-        ]);
-        expect(
-            projectFilaments([{ parts: [], colors: ['#345678'], library: libraryItem(fromStock('76100')) }]).slots[0]
-                .profile.id,
-        ).toBe('GFA00');
+    });
+    it('maps the whole 1.75 mm library, including every H2S preset with no item number', () => {
+        expect(catalog).toHaveLength(332);
+        expect(presets.presets).toHaveLength(50);
+        expect(new Set(catalog.map((x) => x.material)).size).toBe(47);
+        expect(libraryChoices).toHaveLength(335);
+        expect(libraryChoices.some((x) => x.material.includes('2.85'))).toBe(false);
+        expect(() => fromStock('56100')).toThrow('Unknown library item');
+        const found = new Set<string>();
+        for (const choice of libraryChoices) {
+            const item = fromStock(choice.code);
+            const selected = libraryItem(item);
+            expect(selected?.material).toBe(choice.material);
+            const profile = profileFor(selected?.material);
+            expect(profile?.name).toContain('@BBL H2S');
+            const { slots } = projectFilaments([{ parts: [], colors: [item.color], library: selected }]);
+            expect(slots[0].profile.id).toBe(profile?.id);
+            found.add(slots[0].profile.id);
+            if (!choice.name) expect(item.code).toBe('');
+        }
+        expect(found.size).toBe(50);
+    });
+    it('maps engineering, silk, gradient and nylon filaments to their factory IDs', () => {
+        for (const [code, id] of [
+            ['76100', 'GFT02'],
+            ['51305', 'GFU04'],
+            ['13504', 'GFA15'],
+            ['13901', 'GFA05'],
+            ['10900', 'GFA00'],
+            ['GFN03', 'GFN03'],
+        ]) {
+            const item = fromStock(code);
+            expect(profileFor(libraryItem(item)?.material)?.id).toBe(id);
+        }
     });
 });
 describe('box fit', () => {
