@@ -5,6 +5,7 @@ import {
     plaqueThickness,
     postDepth,
     inkColor,
+    libraryItem,
     type Plaque,
     type Settings,
     type Model,
@@ -200,7 +201,11 @@ export function build(M: ManifoldToplevel, font: Font, p: Plaque, s: Settings): 
         }
         emit(body, 'body');
         if (paint.length) emit(use(M.Manifold.union(paint)), 'detail');
-        return { parts: output, colors: paint.length ? [p.color, inkColor(p)] : [p.color] };
+        return {
+            parts: output,
+            library: libraryItem(p),
+            colors: paint.length ? [p.color, inkColor(p)] : [p.color],
+        };
     } finally {
         resources.reverse().forEach((v) => v.delete());
     }

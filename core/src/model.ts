@@ -7,6 +7,8 @@ export interface Plaque {
     code: string,
     color: string,
     ink: 'auto' | 'white' | 'black',
+    /** Original catalog selection. Null marks a custom plaque, older saved rows have no value. */
+    libraryCode?: string | null,
 }
 export interface Settings {
     dual: boolean,
@@ -29,16 +31,38 @@ export const defaults: Settings = {
 export const maxPlates = 12;
 export function fromStock(code: string): Plaque {
     const row = catalog.find((v) => v.code === code) ?? catalog[0];
-    return { name: row.name, material: row.material, color: row.colors[0], code: row.code, ink: 'auto' };
+    return {
+        name: row.name,
+        material: row.material,
+        color: row.colors[0],
+        code: row.code,
+        ink: 'auto',
+        libraryCode: row.code,
+    };
+}
+export function libraryItem(p: Plaque) {
+    if (p.libraryCode === null) {
+        return;
+    }
+    const code = p.code.trim() || p.libraryCode;
+    const row = catalog.find((item) => item.code === code);
+    if (!row || row.material !== p.material.trim()) {
+        return;
+    }
+    // Only infer a link for legacy designs that still match the catalog.
+    if (p.libraryCode === undefined) {
+        return row.name === p.name.trim() || row.colors[0] === p.color.toUpperCase() ? row : undefined;
+    }
+    return p.libraryCode === code ? row : undefined;
 }
 export function contrast(hex: string) {
     const [r, g, b] = [1, 3, 5]
         .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
         .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? '#111111' : '#FFFFFF';
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? '#000000' : '#FFFFFF';
 }
 export function inkColor(p: Plaque) {
-    return p.ink === 'auto' ? contrast(p.color) : p.ink === 'white' ? '#FFFFFF' : '#111111';
+    return p.ink === 'auto' ? contrast(p.color) : p.ink === 'white' ? '#FFFFFF' : '#000000';
 }
 export function normalize(raw: Partial<Settings>): Settings {
     const result = { ...defaults };
@@ -69,4 +93,4 @@ export function finishedThickness(s: Settings) {
     return s.letters === 'raised' ? raisedThickness : plaqueThickness;
 }
 export type Part = { role: 'body' | 'detail', verts: Float32Array, indices: Uint32Array };
-export type Model = { parts: Part[], colors: string[] };
+export type Model = { parts: Part[], colors: string[], library?: Pick<Plaque, 'code' | 'material'> };

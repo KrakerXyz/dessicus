@@ -20,7 +20,7 @@ const messages: Record<string, string> = {
     unsupported: 'This font does not contain one of the characters. Try a different font or edit the label.',
     empty: 'Enter a color name or title to preview your plaque.',
     box: 'Check the number of slots in the storage box.',
-    colors: 'Choose fewer colors for this project.',
+    colors: 'Use up to 16 material and color combinations, including lettering and the box.',
     invalid: 'Check the lettering and try again.',
 };
 function restore() {

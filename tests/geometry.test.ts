@@ -11,9 +11,12 @@ import {
     plaqueThickness,
     normalize,
     fromStock,
+    libraryItem,
     contrast,
     type Part,
 } from '../core/src/model';
+import presets from '../core/src/filamentPresets.json';
+import { projectFilaments, profileFor } from '../server/client/src/filaments';
 import { archive } from '../server/client/src/export3mf';
 import { build, outlines } from '../server/client/src/geometry';
 import { boxModel, length, maxSlots, seat, pitch, wall, width } from '../server/client/src/box';
@@ -59,7 +62,7 @@ describe('plaque editor', () => {
         expect(normalize({ ...old, borderPosition: 'perimeter' }).borderPosition).toBe('perimeter');
         expect(finishedThickness(defaults)).toBe(3.02);
         expect(contrast('#0000AA')).toBe('#FFFFFF');
-        expect(contrast('#FFEE88')).toBe('#111111');
+        expect(contrast('#FFEE88')).toBe('#000000');
     });
     it('keeps the border aligned to the lettering after changing styles or restoring an old project', () => {
         for (const letters of ['inlay', 'recessed', 'raised'] as const) {
@@ -221,6 +224,103 @@ describe('plaque editor', () => {
         }
         expect(project.flush_volumes_matrix).toHaveLength(9);
         expect(files['3D/Objects/object_2.model']).toBeDefined();
+    });
+});
+describe('Bambu library presets', () => {
+    it('keeps the correct body, ink and sliced profile for each plate', () => {
+        const plates = ['11200', '10502', '13405'].map((code) => {
+            const p = fromStock(code);
+            return { model: build(M, font, p, defaults), name: p.name, down: false };
+        });
+        const files = unzipSync(archive(plates));
+        const config = strFromU8(files['Metadata/model_settings.config']);
+        const assignments = [...config.matchAll(/<metadata key="extruder" value="(\d+)"/g)].map((m) => Number(m[1]));
+        expect(assignments).toEqual([1, 1, 2, 3, 3, 2, 4, 4, 2]);
+        const profile = JSON.parse(strFromU8(files['Metadata/project_settings.config']));
+        expect(profile).toMatchObject({
+            filament_ids: ['GFA01', 'GFA00', 'GFA00', 'GFA06'],
+            filament_self_index: ['1', '2', '3', '4'],
+            filament_extruder_variant: Array(4).fill('Direct Drive Standard'),
+            filament_diameter_map: Array(4).fill('0.4'),
+            filament_settings_id: ['Matte', 'Basic', 'Basic', 'Silk+'].map(
+                (s) => 'Bambu PLA ' + s + ' @BBL P1S 0.4 nozzle',
+            ),
+            filament_type: ['PLA', 'PLA', 'PLA', 'PLA'],
+            filament_colour: ['#DE4343', '#000000', '#3F8E43', '#F4A925'],
+            nozzle_temperature: ['220', '220', '220', '230'],
+            filament_max_volumetric_speed: ['22', '21', '21', '12'],
+        });
+    });
+    it('deduplicates by material and color and pairs non-PLA with the same material', () => {
+        const model = (material?: string) => ({
+            library: material ? { code: '', material } : undefined,
+            colors: ['#de4343', '#000000'],
+            parts: [],
+        });
+        const { slots, tools } = projectFilaments([
+            model('PLA Matte'),
+            model('PLA Basic'),
+            model('PLA Matte'),
+            model('PETG HF'),
+            model(),
+        ]);
+        expect(tools).toEqual([
+            [1, 2],
+            [3, 2],
+            [1, 2],
+            [4, 5],
+            [3, 2],
+        ]);
+        expect(slots.map((s) => s.profile.id)).toEqual(['GFA01', 'GFA00', 'GFA00', 'GFG02', 'GFG02']);
+        expect(() =>
+            projectFilaments(
+                Array.from({ length: 9 }, (_, i) => ({ ...model('PETG HF'), colors: ['#11111' + i, '#22222' + i] })),
+            ),
+        ).toThrow('colors');
+    });
+    it('keeps alpha and all swatch colors for unedited library items', () => {
+        const plate = (code: string, color?: string) => {
+            const p = fromStock(code);
+            return { library: libraryItem(p), colors: [color ?? p.color], parts: [] };
+        };
+        for (const { code, type, colors } of presets.swatches) {
+            const { slots } = projectFilaments([plate(code)]);
+            expect(slots[0], code).toMatchObject({ color: colors[0], type, colors: colors.join(' ') });
+        }
+        const { slots } = projectFilaments([
+            plate('10900'),
+            plate('13901'),
+            plate('13301'),
+            plate('13301', '#FF00FF'),
+            plate('32101'),
+        ]);
+        expect(slots.map((s) => [s.type, s.colors])).toEqual([
+            ['0', '#9CDBD9 #FFFFFF'],
+            ['1', '#FF9425 #C16784'],
+            ['2', '#F74E0280'],
+            ['2', '#FF00FF'],
+            ['2', '#00000000'],
+        ]);
+    });
+    it('recognizes saved library rows while leaving custom labels alone', () => {
+        const p = fromStock('13405');
+        expect(libraryItem({ ...p, libraryCode: undefined })?.material).toBe('PLA Silk+');
+        expect(libraryItem({ ...p, libraryCode: null })).toBeUndefined();
+        expect(libraryItem({ ...p, code: '' })?.material).toBe('PLA Silk+');
+        expect(libraryItem({ ...p, material: 'PLA' })).toBeUndefined();
+        expect(libraryItem({ ...p, code: '10502' })).toBeUndefined();
+        expect(libraryItem({ ...p, name: 'My custom title', color: '#123456' })?.material).toBe('PLA Silk+');
+        const missing = catalog.filter((row) => !profileFor(libraryItem(fromStock(row.code))?.material));
+        expect(missing).toHaveLength(16);
+        expect([...new Set(missing.map((row) => row.material))].sort()).toEqual([
+            'PPS-CF',
+            'TPU 75A (2.85mm)',
+            'TPU 85A',
+        ]);
+        expect(
+            projectFilaments([{ parts: [], colors: ['#345678'], library: libraryItem(fromStock('76100')) }]).slots[0]
+                .profile.id,
+        ).toBe('GFA00');
     });
 });
 describe('box fit', () => {

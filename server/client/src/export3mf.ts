@@ -1,3 +1,4 @@
+import { projectFilaments } from './filaments';
 import { uuid } from '../../../core/src/uuid';
 import { strToU8, zipSync } from 'fflate';
 import { postDepth, type Model, type Part } from '../../../core/src/model';
@@ -58,11 +59,10 @@ export function archive(plates: Plate[]): Uint8Array {
             '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>',
     );
     put('_rels/.rels', rels(rel(1, '3D/3dmodel.model')));
-    const colors = [...new Set(plates.flatMap((a) => a.model.colors.map((c) => c.toUpperCase())))];
-    if (colors.length > 16) throw Error('colors');
-    // All per-filament settings need one value per project color. A singleton
-    // default can lose the second color when Studio slices later plates.
-    const perColor = (value: string) => colors.map(() => value);
+    const { slots, tools } = projectFilaments(plates.map((p) => p.model));
+    const colors = slots.map((slot) => slot.color);
+    const profiles = slots.map((slot) => slot.profile);
+    const perColor = (value: string) => slots.map(() => value);
     const cols = Math.ceil(Math.sqrt(plates.length));
     let objects = '',
         links = '',
@@ -81,7 +81,7 @@ export function archive(plates: Plate[]): Uint8Array {
             height = 0;
         for (const part of model.parts)
             for (let j = 2; j < part.verts.length; j += 3) height = Math.max(height, part.verts[j]);
-        const tool = (k: number) => colors.indexOf(model.colors[k].toUpperCase()) + 1;
+        const tool = (k: number) => tools[i][k];
         for (const part of model.parts) {
             const id = next++,
                 count = part.indices.length / 3;
@@ -192,46 +192,58 @@ export function archive(plates: Plate[]): Uint8Array {
             printable_area: ['0x0', '256x0', '256x256', '0x256'],
             printable_height: '256',
             filament_colour: colors,
-            filament_colour_type: perColor('0'),
-            filament_density: perColor('1.26'),
-            filament_flow_ratio: perColor('0.98'),
-            filament_max_volumetric_speed: perColor('21'),
-            filament_soluble: perColor('0'),
-            filament_adhesiveness_category: perColor('100'),
-            filament_cost: perColor('15.99'),
+            filament_colour_type: slots.map((slot) => slot.type),
+            // With one standard nozzle variant per filament, each slot owns its own
+            // temperature and flow row. Otherwise Studio can use slot 1 for every tool.
+            filament_self_index: slots.map((_, i) => String(i + 1)),
+            filament_extruder_variant: perColor('Direct Drive Standard'),
+            filament_diameter_map: perColor('0.4'),
+            required_nozzle_HRC: profiles.map((p) => p.hardness),
+            filament_density: profiles.map((p) => p.density),
+            filament_flow_ratio: profiles.map((p) => p.flow),
+            filament_max_volumetric_speed: profiles.map((p) => p.maxFlow),
+            filament_soluble: profiles.map((p) => p.soluble),
+            filament_adhesiveness_category: profiles.map((p) => p.adhesion),
+            filament_cost: profiles.map((p) => p.cost),
             filament_extruder_compatibility: perColor('0'),
             filament_minimal_purge_on_wipe_tower: perColor('15'),
-            filament_prime_volume: perColor('30'),
+            filament_prime_volume: profiles.map((p) => p.prime),
             filament_shrink: perColor('100%'),
             filament_retract_length_toolchange: perColor('nil'),
             filament_retract_restart_extra_toolchange: perColor('nil'),
             filament_vendor: perColor('Bambu Lab'),
-            nozzle_temperature: perColor('220'),
-            nozzle_temperature_initial_layer: perColor('220'),
-            nozzle_temperature_range_high: perColor('240'),
-            nozzle_temperature_range_low: perColor('190'),
-            cool_plate_temp: perColor('35'),
-            cool_plate_temp_initial_layer: perColor('35'),
-            hot_plate_temp: perColor('55'),
-            hot_plate_temp_initial_layer: perColor('55'),
-            textured_plate_temp: perColor('55'),
-            textured_plate_temp_initial_layer: perColor('55'),
+            nozzle_temperature: profiles.map((p) => p.nozzle),
+            nozzle_temperature_initial_layer: profiles.map((p) => p.initial),
+            nozzle_temperature_range_high: profiles.map((p) => p.max),
+            nozzle_temperature_range_low: profiles.map((p) => p.min),
+            cool_plate_temp: profiles.map((p) => p.cool),
+            cool_plate_temp_initial_layer: profiles.map((p) => p.coolFirst),
+            hot_plate_temp: profiles.map((p) => p.hot),
+            hot_plate_temp_initial_layer: profiles.map((p) => p.hotFirst),
+            textured_plate_temp: profiles.map((p) => p.textured),
+            textured_plate_temp_initial_layer: profiles.map((p) => p.texturedFirst),
+            eng_plate_temp: profiles.map((p) => p.engineering),
+            eng_plate_temp_initial_layer: profiles.map((p) => p.engineeringFirst),
+            supertack_plate_temp: profiles.map((p) => p.supertack),
+            supertack_plate_temp_initial_layer: profiles.map((p) => p.supertackFirst),
             skirt_loops: '0',
             filament_start_gcode: perColor(' '),
             filament_end_gcode: perColor(' '),
-            filament_multi_colour: colors,
+            filament_multi_colour: slots.map((slot) => slot.colors),
             filament_map: perColor('1'),
             filament_volume_map: perColor('0'),
-            filament_is_support: perColor('0'),
+            filament_is_support: profiles.map((p) => p.support),
             filament_diameter: perColor('1.75'),
-            flush_volumes_matrix: colors.flatMap((a) =>
-                colors.map((b) => (a === b ? '0' : b === '#FFFFFF' ? '800' : b === '#111111' ? '320' : '600')),
+            flush_volumes_matrix: colors.flatMap((_, i) =>
+                colors.map((color, j) =>
+                    i === j ? '0' : color === '#FFFFFF' ? '800' : color === '#000000' ? '320' : '600',
+                ),
             ),
             flush_volumes_vector: colors.flatMap(() => ['140', '140']),
             different_settings_to_system: Array(colors.length + 2).fill(''),
-            filament_type: perColor('PLA'),
-            filament_settings_id: perColor('Bambu PLA Basic @BBL P1S 0.4 nozzle'),
-            filament_ids: perColor('GFA00'),
+            filament_type: profiles.map((p) => p.type),
+            filament_settings_id: profiles.map((p) => p.name),
+            filament_ids: profiles.map((p) => p.id),
             layer_height: '0.2',
             initial_layer_print_height: '0.2',
             brim_type: 'no_brim',

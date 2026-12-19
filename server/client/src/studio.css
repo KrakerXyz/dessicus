@@ -822,6 +822,10 @@ input[type='color']::-webkit-color-swatch {
     height: 19px;
     color: #6d7190;
 }
+.preset-warning {
+    color: #93450b;
+    font-weight: 500;
+}
 .print-note strong {
     color: #41435a;
 }
