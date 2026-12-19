@@ -26,8 +26,6 @@ export type Job = {
     plaques: Plaque[],
     slots: number,
     boxColor: string,
-    /** Finished plaque thickness in mm for the box guides. */
-    boxThickness: Settings['thickness'],
 };
 self.onmessage = async ({ data: job }: MessageEvent<Job>) => {
     const { id, kind, plaques, slots } = job;
@@ -46,11 +44,11 @@ self.onmessage = async ({ data: job }: MessageEvent<Job>) => {
                 name: slots + '-slot storage box',
                 down: false,
                 box: true,
-                model: boxModel(M, slots, plaques.length ? s.thickness : job.boxThickness, job.boxColor),
+                model: boxModel(M, slots, job.boxColor),
             });
         if (kind === 'preview') self.postMessage({ id, kind, model: plates[0].model });
         else {
-            const bytes = archive(plates, s);
+            const bytes = archive(plates);
             self.postMessage({ id, kind, bytes }, { transfer: [bytes.buffer] });
         }
     } catch (e) {

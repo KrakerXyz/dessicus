@@ -18,7 +18,7 @@ for (const [index, code] of ['10301', '10604', '10100', '11601'].entries()) {
         [
             defaults,
             { dual: false, letters: 'recessed', border: 'none', fuzzy: true },
-            { letters: 'inlay', border: 'inlay', down: true, thickness: 2.6 },
+            { letters: 'inlay', border: 'inlay', down: true },
             { letters: 'recessed', border: 'contrast' },
         ][index] as typeof defaults,
     );
@@ -29,5 +29,5 @@ for (const [index, code] of ['10301', '10604', '10100', '11601'].entries()) {
     );
     tests.push({ model, name: p.name, down: s.down });
 }
-tests.push({ model: boxModel(M, 8, 3.175, '#336699'), name: 'Box', box: true, down: false });
+tests.push({ model: boxModel(M, 8, '#336699'), name: 'Box', box: true, down: false });
 fs.writeFileSync(join(process.env.OUTPUT || tmpdir(), 'dessicus-check.3mf'), archive(tests));

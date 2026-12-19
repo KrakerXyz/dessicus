@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { batch } from '../core/src/events';
-import { defaults } from '../core/src/model';
+import { defaults, finishedThickness } from '../core/src/model';
 import { server } from '../server/src/server';
 import { log } from '../server/src/log';
 const listener = vi.spyOn(log, 'info').mockImplementation(() => {});
@@ -20,6 +20,7 @@ const e = {
     name: 'project.generated',
     attributes: {
         ...defaults,
+        thickness: finishedThickness(defaults),
         number: 1,
         plates: 1,
         kind: 'plaque',
@@ -42,6 +43,14 @@ afterAll(async () => {
 });
 it('accepts generated free-form data only in the generation schema', () => {
     expect(batch.safeParse(payload).success).toBe(true);
+    for (const attrs of [
+        { thickness: 2.42, letters: 'inlay', down: true, border: 'inlay' },
+        { thickness: 3.175, printer: 'H2D', nozzle: 0.4, letterNozzle: 0.2, layer: 0.1 },
+    ]) {
+        expect(
+            batch.safeParse({ ...data, events: [{ ...e, attributes: { ...e.attributes, ...attrs } }] }).success,
+        ).toBe(true);
+    }
     expect(
         batch.safeParse({ ...data, events: [{ ...e, attributes: { ...e.attributes, name: 'bad\nname' } }] }).success,
     ).toBe(false);

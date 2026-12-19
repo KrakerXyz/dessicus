@@ -1,12 +1,19 @@
-import { printers, nozzles, layerPresets } from '../core/src/printers';
-import { printProfile } from '../server/client/src/printProfile';
 import { describe, it, beforeAll, expect } from 'vitest';
 import { fonts, fontIds } from '../core/src/fonts';
 import fs from 'node:fs';
 import Module, { type ManifoldToplevel } from 'manifold-3d';
 import opentype from 'opentype.js';
 import { unzipSync, strFromU8 } from 'fflate';
-import { defaults, catalog, normalize, fromStock, contrast, type Part } from '../core/src/model';
+import {
+    defaults,
+    catalog,
+    finishedThickness,
+    plaqueThickness,
+    normalize,
+    fromStock,
+    contrast,
+    type Part,
+} from '../core/src/model';
 import { archive } from '../server/client/src/export3mf';
 import { build, outlines } from '../server/client/src/geometry';
 import { boxModel, length, maxSlots, seat, pitch, wall, width } from '../server/client/src/box';
@@ -38,7 +45,9 @@ describe('plaque editor', () => {
             border: 'raised',
         });
         expect(normalize({ letters: 'inlay', down: true })).toMatchObject({ down: true, border: 'inlay' });
-        expect(normalize({ thickness: 2.6 }).thickness).toBe(3.175);
+        const old = { ...defaults, thickness: 3.32, printer: 'H2D', nozzle: 0.6, letterNozzle: 0.2, layer: 0.1 };
+        expect(normalize(old)).toEqual(defaults);
+        expect(finishedThickness(defaults)).toBe(3.02);
         expect(contrast('#0000AA')).toBe('#FFFFFF');
         expect(contrast('#FFEE88')).toBe('#111111');
     });
@@ -106,95 +115,46 @@ describe('plaque editor', () => {
             const rim = detail.intersect(gauge);
             const landing = body.intersect(gauge);
             const drop = letters === 'recessed' ? 0.4 : 0;
-            expect(rim.boundingBox().max[2]).toBeCloseTo(opts.thickness - drop, 3);
+            expect(rim.boundingBox().max[2]).toBeCloseTo(finishedThickness(opts) - drop, 3);
             expect(rim.boundingBox().min[2]).toBeCloseTo(landing.boundingBox().max[2], 3);
             for (const piece of [landing, rim, gauge, strip]) piece.delete();
             expect(Math.abs(overlap.volume())).toBeLessThan(0.01);
-            expect(body.boundingBox().min[1]).toBeCloseTo(-17.55);
+            expect(body.boundingBox().min[1]).toBeCloseTo(-17);
             expect(modifier.boundingBox().min[1]).toBeGreaterThan(-11);
-            expect(Math.max(body.boundingBox().max[2], detail.boundingBox().max[2])).toBeCloseTo(opts.thickness);
+            expect(Math.max(body.boundingBox().max[2], detail.boundingBox().max[2])).toBeCloseTo(
+                finishedThickness(opts),
+            );
             for (const x of [overlap, modifier, detail, body]) x.delete();
             const plain = build(M, font, plaque, normalize({ dual: false, letters, border: 'none' }));
             expect(plain.parts.length).toBe(1);
         });
-    it('keeps defaults for old projects and removes incompatible mixed sizes', () => {
-        expect(normalize({})).toMatchObject({ printer: 'P1S', nozzle: 0.4, letterNozzle: 0.4, layer: 0.2 });
-        expect(normalize({ printer: 'H2C', nozzle: 0.2, letterNozzle: 0.4, layer: 0.2 })).toMatchObject({
-            nozzle: 0.2,
-            letterNozzle: 0.2,
-            layer: 0.1,
-        });
-        expect(normalize({ printer: 'H2D', nozzle: 0.6, letterNozzle: 0.2, dual: false })).toMatchObject({
-            nozzle: 0.6,
-            letterNozzle: 0.6,
-            layer: 0.3,
-        });
-        expect(normalize({ printer: 'P1S', nozzle: 0.4, letterNozzle: 0.2, layer: 0.12 })).toMatchObject({
-            letterNozzle: 0.4,
-            layer: 0.12,
-        });
-    });
-    it('uses the native process, nozzle and first layer for every layer choice', () => {
-        for (const printer of printers) {
-            for (const nozzle of nozzles) {
-                const presets = layerPresets(printer, nozzle);
-                expect(presets.find((p) => p.height === nozzle / 2)?.name).toBe('Standard');
-                for (const { height, name } of presets) {
-                    const opts = normalize({ printer, nozzle, layer: height });
-                    const { config } = printProfile(opts, [nozzle]);
-                    expect(config.print_settings_id).toContain(height.toFixed(2) + 'mm ' + name + ' @BBL ');
-                    expect(config.printer_settings_id).toBe('Bambu Lab ' + printer + ' ' + nozzle + ' nozzle');
-                    expect(Number(config.layer_height)).toBe(height);
-                    expect(Number(config.initial_layer_print_height)).toBe(nozzle / 2);
-                    expect(config.filament_diameter_map).toEqual([String(nozzle)]);
-                    expect(config.multi_nozzle_diameter_mode).toBe('0');
+    it('keeps both post shafts on the first layer and the tips within 45 degrees in either orientation', () => {
+        const parts = build(M, font, plaque, normalize({ letters: 'inlay' })).parts.map(solid);
+        const solidPlaque = M.Manifold.union(parts);
+        expect(solidPlaque.boundingBox().max[2]).toBeCloseTo(2.42);
+        for (const down of [false, true]) {
+            let last = [0, 0];
+            for (let layer = 0; layer < 12; layer++) {
+                const z = 0.1 + layer * 0.2;
+                const slice = solidPlaque.slice(down ? plaqueThickness - z : z);
+                const contours = slice.toPolygons();
+                expect(contours).toHaveLength(1);
+                const lengths = [-12.5, 12.5].map((center) =>
+                    Math.max(...contours[0].filter(([x]) => Math.abs(x - center) < 4.7).map(([, y]) => -y - 11)),
+                );
+                for (const [i, extension] of lengths.entries()) {
+                    expect(extension).toBeGreaterThan(4.4);
+                    if (layer) expect(extension - last[i]).toBeLessThan(0.201);
                 }
+                last = lengths;
+                slice.delete();
             }
         }
+        for (const obj of [...parts, solidPlaque]) obj.delete();
     });
-    it('assigns full raised lettering and matching borders to the detail nozzle and keeps black box plastic on the primary nozzle', () => {
-        const options = normalize({ printer: 'H2D', nozzle: 0.4, letterNozzle: 0.2, layer: 0.16 });
-        const model = build(M, font, { ...plaque, ink: 'black' }, options);
-        const [base, detail] = model.parts.map(solid);
-        expect(base.boundingBox().max[2]).toBeCloseTo(2.6, 4);
-        expect(detail.boundingBox().min[2]).toBeCloseTo(2.6, 4);
-        base.delete();
-        detail.delete();
-        const box = { model: boxModel(M, 4, options.thickness, '#111111'), box: true, down: false, name: 'Black box' };
-        const files = unzipSync(archive([{ model, down: false, name: 'Orange' }, box], options));
-        const project = JSON.parse(strFromU8(files['Metadata/project_settings.config']));
-        expect(project.multi_nozzle_diameter_mode).toEqual('1');
-        expect(project.flush_volumes_matrix).toHaveLength(2 * 3 * 3);
-        expect(project.filament_colour).toEqual([plaque.color.toUpperCase(), '#111111', '#111111']);
-        expect(project.filament_diameter_map).toEqual(['0.4', '0.2', '0.4']);
-        expect(project.filament_map).toEqual(['1', '2', '1']);
-        expect(project.filament_nozzle_map).toEqual(['0', '1', '0']);
-        expect(project.filament_settings_id[1]).toBe('Bambu PLA Basic @BBL H2D 0.2 nozzle');
-        expect(project.print_settings_id).toBe('0.16mm Standard @BBL H2D');
-        expect(strFromU8(files['Metadata/model_settings.config'])).toContain('key="filament_maps" value="1 2 1"');
-        expect(strFromU8(files['3D/3dmodel.model'])).toContain('595 160 0" printable="1"');
-        const boxOnly = JSON.parse(strFromU8(unzipSync(archive([box], options))['Metadata/project_settings.config']));
-        expect(boxOnly.multi_nozzle_diameter_mode).toBe('0');
-        expect(boxOnly.filament_diameter_map).toEqual(['0.4']);
-        expect(boxOnly.flush_volumes_matrix).toEqual(['0', '0']);
-        expect(boxOnly.flush_multiplier).toEqual(['1', '1']);
-    });
-    it('maps H3C lettering to a second hotend on the same extruder', () => {
-        const opts = normalize({ printer: 'H3C', nozzle: 0.6, letterNozzle: 0.2 });
-        const { config } = printProfile(opts, [0.6, 0.2]);
-        expect(config.filament_map).toEqual(['1', '1']);
-        expect(config.filament_nozzle_map).toEqual(['0', '1']);
-        expect(config.extruder_nozzle_diameter).toEqual(['0.6', '0.2']);
-        expect(config.extruder_nozzle_count).toEqual(['2']);
-        expect(config.printer_settings_id).toBe('Bambu Lab H3C 0.4 nozzle');
-        expect(config.print_settings_id).toBe('0.20mm Standard @BBL H3C');
-        expect(config.initial_layer_line_width).toBe('0.42');
-        expect(config.initial_layer_infill_line_width).toBe('0.42');
-        expect(config.multi_nozzle_diameter_mode).toBe('1');
-    });
-    it('assigns plates, names, supports, texture modifiers and tower locations in the 3MF', () => {
+    it('assigns P1S defaults, texture modifiers and tower locations without per-object supports', () => {
         const down = build(M, font, plaque, normalize({ letters: 'inlay', down: true, fuzzy: true }));
-        const box = boxModel(M, 8, defaults.thickness, '#11100A');
+        const box = boxModel(M, 8, '#11100A');
         const files = unzipSync(
             archive([
                 { model: down, name: 'Ink & Sky <Blue>', down: true },
@@ -203,10 +163,16 @@ describe('plaque editor', () => {
         );
         const cfg = strFromU8(files['Metadata/model_settings.config']);
         expect(cfg.match(/<plate>/g)).toHaveLength(2);
-        expect(cfg.match(/enable_support/g)).toHaveLength(1);
+        expect(cfg).not.toContain('enable_support');
         expect(cfg.match(/modifier_part/g)).toHaveLength(1);
         expect(cfg).toContain('Ink &amp; Sky &lt;Blue&gt;');
         const project = JSON.parse(strFromU8(files['Metadata/project_settings.config']));
+        expect(project).toMatchObject({
+            printer_settings_id: 'Bambu Lab P1S 0.4 nozzle',
+            nozzle_diameter: ['0.4'],
+            layer_height: '0.2',
+            enable_support: '0',
+        });
         expect(project.wipe_tower_y).toEqual(['170', '170']);
         expect(project.filament_colour).toHaveLength(3);
         for (const [key, values] of Object.entries(project)) {
@@ -218,27 +184,23 @@ describe('plaque editor', () => {
     });
 });
 describe('box fit', () => {
-    for (const depth of [2.6, 3.175, 3.32] as const) {
+    for (const letters of ['raised', 'recessed', 'inlay'] as const) {
         it(
-            'fits the plaque posts, shoulders and lettering at ' + depth + ' mm',
+            'fits the posts, shoulders and ' + letters + ' lettering in the same slots',
             () => {
-                const opts = normalize({
-                    letters: depth === 2.6 ? 'inlay' : 'raised',
-                    border: depth === 2.6 ? 'inlay' : 'contrast',
-                    thickness: depth,
-                });
+                const opts = normalize({ letters });
                 const parts = build(M, font, plaque, opts).parts.map(solid);
                 const sample = M.Manifold.union(parts);
                 const upright = sample.rotate([90, 0, 0]);
-                for (const count of [1, 8, 12, 16, maxSlots(depth)]) {
-                    const fixture = solid(boxModel(M, count, depth, plaque.color).parts[0]);
+                for (const count of [1, 8, 12, 16, maxSlots]) {
+                    const fixture = solid(boxModel(M, count, plaque.color).parts[0]);
                     const bounds = fixture.boundingBox();
                     expect(bounds.max[0] - bounds.min[0]).toBeCloseTo(width, 1);
-                    expect(bounds.max[1] - bounds.min[1]).toBeCloseTo(length(depth, count), 1);
+                    expect(bounds.max[1] - bounds.min[1]).toBeCloseTo(length(count), 1);
                     expect(bounds.max[2]).toBeCloseTo(seat + wall);
-                    expect(length(depth, count)).toBeLessThanOrEqual(235);
+                    expect(length(count)).toBeLessThanOrEqual(235);
                     for (const i of new Set([0, Math.floor(count / 2), count - 1])) {
-                        const y = (i - (count - 1) / 2) * pitch(depth) + 1.21;
+                        const y = (i - (count - 1) / 2) * pitch + plaqueThickness / 2;
                         for (const [dx, dy, dz] of [
                             [0, 0, 0],
                             [-0.18, 0.18, 0],
@@ -258,7 +220,7 @@ describe('box fit', () => {
                     fixture.delete();
                 }
                 for (const obj of [...parts, sample, upright]) obj.delete();
-                expect(() => boxModel(M, maxSlots(depth) + 1, depth, '#FFFFFF')).toThrow('box');
+                expect(() => boxModel(M, maxSlots + 1, '#FFFFFF')).toThrow('box');
             },
             60000,
         );

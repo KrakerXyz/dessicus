@@ -1,9 +1,10 @@
-import { standardLayer, processNozzle } from '../../../core/src/printers';
 import { computed, onUnmounted, ref, shallowRef, watch } from 'vue';
 import {
     catalog,
     defaults,
     fromStock,
+    finishedThickness,
+    raisedThickness,
     inkColor,
     maxPlates,
     normalize,
@@ -44,8 +45,6 @@ function restore() {
                     .slice(0, maxPlates)
                 : [];
             const storage = !!saved.storage;
-            const boxThickness: Settings['thickness'] =
-                !plaques.length && [2.6, 3.175, 3.32].includes(saved.boxThickness) ? saved.boxThickness : s.thickness;
             if (plaques.length || storage) {
                 const selected = Math.min(
                     Math.max(Number.isInteger(saved.selected) ? saved.selected : 0, 0),
@@ -59,15 +58,12 @@ function restore() {
                             Math.max(0, plaques.length - 1),
                         );
                 return {
-                    options: plaques.length ? s : normalize({ ...s, letterNozzle: s.nozzle }),
+                    options: s,
                     plaques,
                     storage,
-                    slots: Number.isInteger(saved.slots)
-                        ? Math.max(1, Math.min(saved.slots, maxSlots(boxThickness)))
-                        : 8,
+                    slots: Number.isInteger(saved.slots) ? Math.max(1, saved.slots) : 8,
                     boxColor: /^#[a-f0-9]{6}$/i.test(saved.boxColor) ? String(saved.boxColor) : '#7768E4',
                     selected,
-                    boxThickness,
                     lastPlaque,
                 };
             }
@@ -83,7 +79,6 @@ function restore() {
         boxColor: '#7666E6',
         selected: 0,
         lastPlaque: 0,
-        boxThickness: defaults.thickness,
     };
 }
 export function useStudio() {
@@ -98,10 +93,6 @@ export function useStudio() {
     const current = computed(() => state.value.plaques[state.value.selected] as Plaque | undefined);
     const isBox = computed(() => !current.value && state.value.storage);
     const total = computed(() => state.value.plaques.length + Number(state.value.storage));
-    const boxThickness = computed(() =>
-        state.value.plaques.length ? settings.value.thickness : state.value.boxThickness,
-    );
-    const max = computed(() => maxSlots(boxThickness.value));
     const worker = new Worker(new URL('./generator.worker.ts', import.meta.url), { type: 'module' });
     let revision = 0,
         timer = 0,
@@ -124,30 +115,13 @@ export function useStudio() {
     }
     function style(change: Partial<Settings>) {
         const next = { ...settings.value, ...change };
-        if (change.nozzle && change.nozzle !== settings.value.nozzle) {
-            if (settings.value.letterNozzle === settings.value.nozzle) next.letterNozzle = change.nozzle;
-        }
         if (change.dual && !settings.value.dual && next.border === 'raised') next.border = 'contrast';
-        const normalized = normalize(next);
-        if (processNozzle(normalized) !== processNozzle(settings.value)) {
-            normalized.layer = standardLayer(processNozzle(normalized));
-        }
-        state.value.options = normalized;
-        clampBox();
+        state.value.options = normalize(next);
     }
-    function setBoxThickness(thickness: Settings['thickness']) {
-        if (state.value.plaques.length) {
-            style({ thickness });
-            return;
-        }
-        state.value.boxThickness = thickness;
-        clampBox();
-    }
-    function clampBox() {
-        if (state.value.slots > max.value) {
-            state.value.slots = max.value;
-            notify('Slot count reduced to fit a 256 mm bed.');
-        }
+    // Older projects allowed a longer row of narrower slots.
+    if (state.value.slots > maxSlots) {
+        state.value.slots = maxSlots;
+        notify('Slot count reduced to ' + maxSlots + ' to fit a 256 mm bed.');
     }
     function choose(index: number) {
         if (index < state.value.plaques.length) {
@@ -157,7 +131,7 @@ export function useStudio() {
         error.value = '';
     }
     function setSlots(n: number) {
-        state.value.slots = Math.max(1, Math.min(max.value, Math.round(n) || 1));
+        state.value.slots = Math.max(1, Math.min(maxSlots, Math.round(n) || 1));
     }
     function addBox() {
         state.value.storage = true;
@@ -165,14 +139,7 @@ export function useStudio() {
     }
     function add(p: Plaque) {
         if (state.value.plaques.length >= maxPlates) return;
-        if (!state.value.plaques.length) {
-            style({ thickness: boxThickness.value });
-            if (boxThickness.value !== settings.value.thickness) {
-                notify('Raised lettering needs a 3.175 mm plaque. The box will match.');
-            }
-        }
         state.value.plaques.push({ ...p });
-        clampBox();
         choose(state.value.plaques.length - 1);
     }
     function remove(index: number) {
@@ -184,9 +151,7 @@ export function useStudio() {
             return;
         }
         const wasBox = isBox.value;
-        project.boxThickness = boxThickness.value;
         project.plaques.splice(index, 1);
-        if (!project.plaques.length) style({ letterNozzle: settings.value.nozzle });
         project.lastPlaque = Math.max(
             0,
             Math.min(project.lastPlaque - Number(index < project.lastPlaque), project.plaques.length - 1),
@@ -212,6 +177,7 @@ export function useStudio() {
         if (down) {
             report = entries.map((p, i) => ({
                 ...s,
+                thickness: finishedThickness(s),
                 ...{
                     number: i + 1,
                     plates: total.value,
@@ -230,8 +196,7 @@ export function useStudio() {
                     number: total.value,
                     plates: total.value,
                     kind: 'storage',
-                    letterNozzle: s.nozzle,
-                    thickness: boxThickness.value,
+                    thickness: raisedThickness,
                     slots,
                     name: '',
                     material: '',
@@ -251,7 +216,6 @@ export function useStudio() {
             plaques: entries,
             slots,
             boxColor,
-            boxThickness: boxThickness.value,
         });
     }
     function download() {
@@ -329,15 +293,12 @@ export function useStudio() {
         current,
         total,
         isBox,
-        boxThickness,
-        setBoxThickness,
         model,
         error,
         note,
         previewError,
         busy,
         saving,
-        max,
         style,
         choose,
         addBox,

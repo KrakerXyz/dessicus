@@ -1,14 +1,26 @@
 import type { ManifoldToplevel, Manifold, CrossSection, Vec2, Vec3 } from 'manifold-3d';
 import type { Font } from 'opentype.js';
-import { dimensions, inkColor, type Plaque, type Settings, type Model, type Part } from '../../../core/src/model';
+import {
+    finishedThickness,
+    plaqueThickness,
+    postDepth,
+    inkColor,
+    type Plaque,
+    type Settings,
+    type Model,
+    type Part,
+} from '../../../core/src/model';
 
-export const feet = [
-    [-6.55, 6.25, 1.04],
-    [-5.66, 8.25, 1.49],
-    [-4.52, 8.25, 2.42],
-    [-0.78, 8.25, 2.42],
-    [0, 9.35, 2.52],
-    [0.25, 9.47, 2.56],
+// Distance from the shoulder, width and thickness in mm. The tapered ends
+// grow at 45 degrees when printing face down. The roots reach through the bevel
+// so the bed layer is connected in either orientation.
+const feet = [
+    [-postDepth, 6.25, plaqueThickness - (postDepth - 4.52)],
+    [-5.11, 8.25, plaqueThickness - (5.11 - 4.52)],
+    [-4.52, 8.25, plaqueThickness],
+    [-0.78, 8.25, plaqueThickness],
+    [0, 9.35, plaqueThickness],
+    [0.7, 9.47, plaqueThickness],
 ];
 export function rounded(w: number, h: number, r: number): Vec2[] {
     const pts: Vec2[] = [];
@@ -90,10 +102,9 @@ export function build(M: ManifoldToplevel, font: Font, p: Plaque, s: Settings): 
     const lift = (v: CrossSection, a: number, b: number) => use(use(v.extrude(b - a)).translate(0, 0, a));
     const paint: Manifold[] = [];
     try {
-        const { face, top } = dimensions(s);
-        // Match the printed Dessicus Maximus 64 x 22 mm face. Keep outer edges
-        // inside the tapered container even on the thickest plaque.
-        const bevel = Math.max(0.52, face - 2.38);
+        const face = plaqueThickness,
+            top = finishedThickness(s);
+        const bevel = 0.52;
         const band = (inset: number, h: number) =>
             rounded(64 - inset * 2, 22 - inset * 2, 1.65).map(([x, y]): Vec3 => [x, y, h]);
         const parts = [hull([...band(0, 0), ...band(0, face - bevel), ...band(bevel, face)])];
@@ -107,8 +118,7 @@ export function build(M: ManifoldToplevel, font: Font, p: Plaque, s: Settings): 
         function apply(shape: CrossSection, style: 'raised' | 'inlay' | 'recessed', dual: boolean) {
             if (shape.isEmpty()) throw Error('invalid');
             if (style === 'raised') {
-                // Keep the fine nozzle on the entire relief, including its first strokes.
-                const split = !dual ? top : s.letterNozzle !== s.nozzle ? face : Math.max(face, top - 0.44);
+                const split = dual ? Math.max(face, top - 0.44) : top;
                 if (split > face) body = use(body.add(lift(shape, face - 0.025, split)));
                 if (dual) paint.push(lift(shape, split, top));
             } else {
@@ -170,7 +180,7 @@ export function build(M: ManifoldToplevel, font: Font, p: Plaque, s: Settings): 
         if (paint.length) emit(use(M.Manifold.union(paint)), 'detail');
         if (s.fuzzy) {
             // The lower edge of the modifier stops at the shoulder. Never texture the posts.
-            const mod = use(use(M.Manifold.cube([66, 22.96, face + 0.12])).translate(-33, -10.96, -0.06));
+            const mod = use(use(M.Manifold.cube([66, 22.96, face])).translate(-33, -10.96, 0));
             emit(mod, 'modifier');
         }
         return { parts: output, colors: paint.length ? [p.color, inkColor(p)] : [p.color] };

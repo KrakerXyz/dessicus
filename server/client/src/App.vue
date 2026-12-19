@@ -159,8 +159,7 @@
                                 <span class="row-name">
                                     <strong>Storage box</strong>
                                     <small>
-                                        {{ state.slots }} {{ state.slots === 1 ? 'slot' : 'slots' }} ·
-                                        {{ boxThickness }} mm plaques
+                                        {{ state.slots }} {{ state.slots === 1 ? 'slot' : 'slots' }} · All plaque styles
                                     </small>
                                 </span>
                             </button>
@@ -208,17 +207,13 @@
                         </button>
                     </div>
                 </section>
-                <PrinterSetup :settings="settings" :box="isBox" @change="style" />
                 <div class="print-note">
-                    <Info />
+                    <Printer />
                     <div>
                         <strong>Before printing</strong>
                         <p>
-                            Open the 3MF as a project in Bambu Studio. Check your printer, nozzles and build plate, then
-                            replace the PLA presets with your actual filaments before slicing.
-                        </p>
-                        <p v-if="!isBox && settings.down">
-                            Face-down printing uses support under the tapered posts.
+                            The project uses a P1S 0.4 mm layout with PLA presets. In Bambu Studio, select your printer,
+                            plate and filament profiles before slicing.
                         </p>
                         <p v-if="!isBox && settings.fuzzy">
                             Fuzzy skin textures the outer edges of the plaque only. The posts and flat lettering stay
@@ -321,7 +316,7 @@
                             <input
                                 type="number"
                                 min="1"
-                                :max="max"
+                                :max="maxSlots"
                                 :value="state.slots"
                                 data-wiz-name="slots"
                                 @change="setSlots(Number(value($event)))"
@@ -353,41 +348,21 @@
                         </button>
                     </div>
                     <p class="subtle">
-                        Choose a preset or enter any number from 1 to {{ max }}.
-                    </p>
-                    <div class="fields">
-                        <label class="wide">
-                            <span>Plaque thickness</span>
-                            <select
-                                data-wiz-name="box_thickness"
-                                :value="boxThickness"
-                                @change="setBoxThickness(Number(value($event)) as Settings['thickness'])"
-                            >
-                                <option v-if="!state.plaques.length || !raised(settings)" :value="2.6">2.60 mm</option>
-                                <option :value="3.175">3.175 mm · ⅛″</option>
-                                <option :value="3.32">3.32 mm</option>
-                            </select>
-                        </label>
-                    </div>
-                    <p class="subtle">
-                        {{
-                            state.plaques.length
-                                ? 'Changing this also updates every plaque in this file.'
-                                : 'Match this to the finished thickness of your plaques.'
-                        }}
+                        Choose a preset or enter 1–{{ maxSlots }} slots. Each slot fits raised, recessed and inlaid
+                        plaques.
                     </p>
                     <div class="box-fit">
                         <div>
                             <span>Slot width</span>
-                            <strong>{{ slotWidth(boxThickness) }} mm</strong>
+                            <strong>{{ slotWidth }} mm</strong>
                         </div>
                         <div>
-                            <span>Clearance per side</span>
+                            <span>Min. clearance per side</span>
                             <strong>{{ sideClearance }} mm</strong>
                         </div>
                         <div>
                             <span>Box length</span>
-                            <strong>{{ boxLength(boxThickness, state.slots).toFixed(1) }} mm</strong>
+                            <strong>{{ boxLength(state.slots).toFixed(1) }} mm</strong>
                         </div>
                     </div>
                 </section>
@@ -457,8 +432,9 @@
                                 Face down
                             </button>
                         </div>
-                        <p v-if="settings.down" class="subtle">
-                            Uses support under the posts.
+                        <p class="subtle">
+                            Both orientations print without supports. Face down gives the lettering the finish of your
+                            build plate.
                         </p>
                     </div>
                     <div class="fields equal">
@@ -493,18 +469,6 @@
                                 <option v-else value="recessed">
                                     {{ settings.dual ? 'Recessed · contrast' : 'Recessed' }}
                                 </option>
-                            </select>
-                        </label>
-                        <label>
-                            <span>Finished thickness</span>
-                            <select
-                                data-wiz-name="thickness"
-                                :value="settings.thickness"
-                                @change="style({ thickness: Number(value($event)) as Settings['thickness'] })"
-                            >
-                                <option v-if="!raised(settings)" :value="2.6">2.60 mm</option>
-                                <option :value="3.175">3.175 mm · ⅛″</option>
-                                <option :value="3.32">3.32 mm</option>
                             </select>
                         </label>
                     </div>
@@ -592,6 +556,7 @@ import {
     Trash2,
     PackageOpen,
     Box,
+    Printer,
     Palette,
     SwatchBook,
     ChevronRight,
@@ -599,11 +564,10 @@ import {
     SlidersHorizontal,
     LoaderCircle,
 } from '@lucide/vue';
-import { fromStock, inkColor, maxPlates, raised, type Settings } from '../../../core/src/model';
-import { length as boxLength, sideClearance, slotWidth } from './box';
+import { finishedThickness, fromStock, inkColor, maxPlates, type Settings } from '../../../core/src/model';
+import { length as boxLength, maxSlots, sideClearance, slotWidth } from './box';
 import Preview from './Preview.vue';
 import Catalog from './Catalog.vue';
-import PrinterSetup from './PrinterSetup.vue';
 import FontPicker from './FontPicker.vue';
 import { useStudio } from './useStudio';
 const {
@@ -612,15 +576,12 @@ const {
     settings,
     total,
     isBox,
-    boxThickness,
-    setBoxThickness,
     model,
     error,
     note,
     previewError,
     busy,
     saving,
-    max,
     style,
     choose,
     addBox,
@@ -640,8 +601,8 @@ const styles = ['raised', 'recessed', 'inlay'] as const,
     inks = ['auto', 'black', 'white'] as const;
 const caption = computed(() =>
     isBox.value
-        ? '57.65 × ' + boxLength(boxThickness.value, state.value.slots).toFixed(1) + ' × 25.4 mm'
-        : '64 × 22 × ' + settings.value.thickness + ' mm',
+        ? '57.65 × ' + boxLength(state.value.slots).toFixed(1) + ' × 25.4 mm'
+        : '64 × 22 × ' + finishedThickness(settings.value) + ' mm',
 );
 function title(k: string) {
     return k[0].toUpperCase() + k.slice(1);

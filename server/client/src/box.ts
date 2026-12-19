@@ -1,15 +1,26 @@
 import type { ManifoldToplevel, Manifold, Vec3 } from 'manifold-3d';
-import type { Model } from '../../../core/src/model';
-import { rounded, feet } from './geometry';
+import { plaqueThickness, raisedThickness, type Model } from '../../../core/src/model';
+import { rounded } from './geometry';
 
 export const seat = 19.05;
 export const wall = 6.35;
 export const width = 57.65;
 export const sideClearance = 0.35;
-export const slotWidth = (depth: number) => Math.round((depth + 2 * sideClearance) * 1000) / 1000;
-export const pitch = (depth: number) => Math.round((depth + 2.38) * 1000) / 1000;
-export const length = (depth: number, n: number) => pitch(depth) * (n - 1) + 15.54;
-export const maxSlots = (depth: number) => Math.floor((235 - 15.54) / pitch(depth)) + 1;
+// Use one guide size for a mixed collection, including raised lettering.
+export const slotWidth = Math.round((raisedThickness + 2 * sideClearance) * 100) / 100;
+export const pitch = Math.round((raisedThickness + 2.38) * 100) / 100;
+export const length = (n: number) => pitch * (n - 1) + 15.54;
+export const maxSlots = Math.floor((235 - 15.54) / pitch) + 1;
+// Keep the original, deeper sockets so earlier posts can still seat fully.
+const socket = [
+    [-6.9, 6.25, 1.04],
+    [-6.55, 6.25, 1.04],
+    [-5.66, 8.25, 1.49],
+    [-4.52, 8.25, plaqueThickness],
+    [-0.78, 8.25, plaqueThickness],
+    [0, 9.35, 2.52],
+    [0.25, 9.47, 2.56],
+];
 // Height, per-side change in width and depth, fillet radius.
 const profile = [
     [0, -2.41, 0.11, 5.12],
@@ -57,8 +68,8 @@ function sample() {
     }
     return [...rows, profile.at(-1)!];
 }
-export function boxModel(M: ManifoldToplevel, n: number, depth: number, color: string): Model {
-    if (!Number.isInteger(n) || n < 1 || depth < 2.6 || depth > 3.32 || n > maxSlots(depth)) throw Error('box');
+export function boxModel(M: ManifoldToplevel, n: number, color: string): Model {
+    if (!Number.isInteger(n) || n < 1 || n > maxSlots) throw Error('box');
     const objects: Manifold[] = [];
     function use(v: Manifold) {
         objects.push(v);
@@ -95,7 +106,7 @@ export function boxModel(M: ManifoldToplevel, n: number, depth: number, color: s
         );
     }
     try {
-        const last = ((n - 1) * pitch(depth)) / 2;
+        const last = ((n - 1) * pitch) / 2;
         const ring = (w: number, h: number, r: number, z: number) => rounded(w, h, r).map(([x, y]): Vec3 => [x, y, z]);
         const shell = loft(sample().map(([z, dx, dy, r]) => ring(width + 2 * dx, 2 * (last + 5.2 + dy), r, z)));
         const cavity = loft(
@@ -109,8 +120,8 @@ export function boxModel(M: ManifoldToplevel, n: number, depth: number, color: s
         );
         const cuts: Manifold[] = [cavity];
         for (let i = 0; i < n; i++) {
-            const back = i * pitch(depth) - last + 1.21;
-            const left = back - depth - sideClearance,
+            const back = i * pitch - last + plaqueThickness / 2;
+            const left = back - raisedThickness - sideClearance,
                 right = back + sideClearance;
             const slit: Vec3[] = [];
             for (const [z, lead] of [
@@ -123,7 +134,7 @@ export function boxModel(M: ManifoldToplevel, n: number, depth: number, color: s
             // Two guide openings with a gentle lead-in. Full web above the seat between slots.
             cuts.push(use(M.Manifold.hull(slit)));
             for (const x of [-12.5, 12.5]) {
-                const rings = [[-6.9, 6.25, 1.04], ...feet].map(([d, w, t]) => {
+                const rings = socket.map(([d, w, t]) => {
                     const lead = 0.33 * Math.max(0, 1 + d / 0.78);
                     return rounded(w + 0.76 + lead * 2, t + 0.76 + lead, 0.67 + lead).map(([a, b]): Vec3 => [
                         x + a,

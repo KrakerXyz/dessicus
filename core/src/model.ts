@@ -1,4 +1,3 @@
-import { initialSetup, printSetup, type PrintSetup } from './printers';
 import { fontIds, type FontId } from './fonts';
 import stock from './filaments.json';
 export const catalog = stock.toSorted((a, b) => a.material.localeCompare(b.material) || a.name.localeCompare(b.name));
@@ -9,25 +8,22 @@ export interface Plaque {
     color: string,
     ink: 'auto' | 'white' | 'black',
 }
-export interface Settings extends PrintSetup {
+export interface Settings {
     dual: boolean,
     letters: 'raised' | 'recessed' | 'inlay',
     border: 'none' | 'raised' | 'contrast' | 'inlay' | 'recessed',
     down: boolean,
     font: FontId,
     layout: 'classic' | 'centered' | 'stacked',
-    thickness: 2.6 | 3.175 | 3.32,
     fuzzy: boolean,
 }
 export const defaults: Settings = {
-    ...initialSetup,
     dual: true,
     letters: 'raised',
     border: 'contrast',
     down: false,
     font: 'grotesk',
     layout: 'classic',
-    thickness: 3.175,
     fuzzy: false,
 };
 export const maxPlates = 12;
@@ -52,7 +48,6 @@ export function normalize(raw: Partial<Settings>): Settings {
     if (raw.letters && ['raised', 'recessed', 'inlay'].includes(raw.letters)) result.letters = raw.letters;
     if (raw.border && ['none', 'raised', 'contrast', 'inlay', 'recessed'].includes(raw.border))
         result.border = raw.border;
-    if (raw.thickness && [2.6, 3.175, 3.32].includes(raw.thickness)) result.thickness = raw.thickness;
     if (!result.dual && result.letters === 'inlay') result.letters = 'raised';
     if (result.letters !== 'inlay') result.down = false;
     // The lettering controls relief for the entire face, including restored projects.
@@ -61,15 +56,14 @@ export function normalize(raw: Partial<Settings>): Settings {
         else if (!result.dual || result.border === 'raised') result.border = 'raised';
         else result.border = 'contrast';
     }
-    if (raised(result) && result.thickness === 2.6) result.thickness = 3.175;
-    return { ...result, ...printSetup(raw, result.dual) };
+    return result;
 }
-export function raised(s: Settings) {
-    return s.letters === 'raised';
-}
-export function dimensions(s: Settings) {
-    const face = raised(s) ? 2.6 : s.thickness;
-    return { face, top: s.thickness, relief: s.thickness - face };
+// The post shafts and plaque share the two planes that can touch the bed.
+export const plaqueThickness = 2.42;
+export const raisedThickness = plaqueThickness + 0.6;
+export const postDepth = 6;
+export function finishedThickness(s: Settings) {
+    return s.letters === 'raised' ? raisedThickness : plaqueThickness;
 }
 export type Part = { role: 'body' | 'detail' | 'modifier', verts: Float32Array, indices: Uint32Array };
 export type Model = { parts: Part[], colors: string[] };
