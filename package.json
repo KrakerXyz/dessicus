@@ -1,0 +1,30 @@
+{
+    "name": "dessicus",
+    "version": "1.0.0",
+    "private": true,
+    "type": "module",
+    "engines": {
+        "node": ">=24.0.0"
+    },
+    "workspaces": [
+        "core",
+        "server"
+    ],
+    "scripts": {
+        "start": "npm start -w server",
+        "build": "npm run build -w server",
+        "lint": "eslint core/src server/src server/client/src",
+        "validate": "npm run lint && vue-tsc --noEmit -p server/client && tsc --noEmit -p server && npm test",
+        "test": "vitest run"
+    },
+    "devDependencies": {
+        "@krakerxyz/eslint-config": "^4.2.1",
+        "@playwright/test": "^1.66.1",
+        "@types/node": "^26.6.12",
+        "@vitejs/plugin-vue": "^6.1.2",
+        "eslint": "^10.17.0",
+        "prettier": "^3.10.3",
+        "typescript": "^6.0.3",
+        "vitest": "^5.1.2"
+    }
+}

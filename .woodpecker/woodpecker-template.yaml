@@ -1,0 +1,20 @@
+template: docker-k3s-v1
+data:
+  when:
+    event: push
+    branch: main
+  deploy:
+    app: dessicus
+    service_account: woodpecker-kro-1503615482-dessicus
+    probe_path: /healthz
+    health_url: https://dessicus.kraker.xyz/healthz
+  sbom:
+    sources:
+      - name: web
+        type: js
+        workspaces: [server, core]
+        project: d71d8a28-4252-462e-94da-32b239dba76d
+    server_url: https://odt.kraker.xyz
+    image_project_name: dessicus/web/image
+    parent_project: bd03322d-3235-4012-8be4-5d349698abbe
+    api_key_secret: ODT_APPLICATIONS_API_KEY

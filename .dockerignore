@@ -1,0 +1,11 @@
+**/node_modules
+**/dist
+.git
+.tempfiles
+.agents
+.claude
+.vscode
+**/.env*
+*.md
+tests
+**/*.test.ts

@@ -1,0 +1,153 @@
+import { describe, it, beforeAll, expect } from 'vitest';
+import fs from 'node:fs';
+import Module, { type ManifoldToplevel } from 'manifold-3d';
+import opentype from 'opentype.js';
+import { unzipSync, strFromU8 } from 'fflate';
+import { defaults, catalog, normalize, fromStock, contrast, type Part } from '../core/src/model';
+import { archive } from '../server/client/src/export3mf';
+import { build, outlines } from '../server/client/src/geometry';
+import { boxModel, length, maxSlots, seat, pitch, wall, width } from '../server/client/src/box';
+
+let M: ManifoldToplevel;
+beforeAll(async () => {
+    M = await Module();
+    M.setup();
+});
+function load(name: string, weight: number) {
+    const raw = fs.readFileSync(
+        'node_modules/@fontsource/' + name + '/files/' + name + '-latin-' + weight + '-normal.woff',
+    );
+    return opentype.parse(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length));
+}
+const font = load('space-grotesk', 700);
+const plaque = fromStock('10301');
+function solid(p: Part) {
+    const value = new M.Manifold(new M.Mesh({ numProp: 3, vertProperties: p.verts, triVerts: p.indices }));
+    expect(value.status()).toBe('NoError');
+    expect(value.volume()).toBeGreaterThan(0);
+    return value;
+}
+describe('plaque editor', () => {
+    it('keeps inlay and down-facing prints valid', () => {
+        expect(normalize({ dual: false, border: 'inlay', letters: 'inlay', down: true })).toMatchObject({
+            down: false,
+            letters: 'raised',
+            border: 'raised',
+        });
+        expect(normalize({ letters: 'inlay', down: true })).toMatchObject({ down: true, border: 'inlay' });
+        expect(normalize({ thickness: 2.6 }).thickness).toBe(3.175);
+        expect(contrast('#0000AA')).toBe('#FFFFFF');
+        expect(contrast('#FFEE88')).toBe('#111111');
+    });
+    it('fits all catalogue labels in every layout and font', () => {
+        expect(catalog.length).toBeGreaterThan(300);
+        expect(new Set(catalog.map((v) => v.code)).size).toBe(catalog.length);
+        for (const f of [font, load('ibm-plex-mono', 600), load('barlow-condensed', 700)]) {
+            const seen = new Set<string>();
+            for (const p of catalog) {
+                for (const [v, w] of [
+                    [p.name, 1],
+                    [p.material, 0.6],
+                    [p.code, 0.378],
+                    [p.material + '   /   ' + p.code, 1],
+                ] as const) {
+                    if (seen.has(v + w)) continue;
+                    seen.add(v + w);
+                    expect(outlines(f, v, 0, 0, 55.8 * w, 3.05, 'center').length).toBeGreaterThan(0);
+                }
+            }
+        }
+    }, 30000);
+    it('rejects invalid titles and missing glyphs', () => {
+        for (const [name, reason] of [
+            [' ', 'empty'],
+            ['🎨', 'unsupported'],
+            ['W'.repeat(40), 'long'],
+        ])
+            expect(() => build(M, font, { ...plaque, name }, defaults)).toThrow(reason);
+    });
+    for (const letters of ['inlay', 'raised', 'recessed'] as const)
+        it('generates solid and separate color volumes for ' + letters, () => {
+            const opts = normalize({ letters, border: 'inlay', fuzzy: true });
+            const model = build(M, font, plaque, opts);
+            const [body, detail, modifier] = model.parts.map(solid);
+            const overlap = body.intersect(detail);
+            expect(Math.abs(overlap.volume())).toBeLessThan(0.01);
+            expect(body.boundingBox().min[1]).toBeCloseTo(-17.55);
+            expect(modifier.boundingBox().min[1]).toBeGreaterThan(-11);
+            expect(Math.max(body.boundingBox().max[2], detail.boundingBox().max[2])).toBeCloseTo(opts.thickness);
+            for (const x of [overlap, modifier, detail, body]) x.delete();
+            const plain = build(M, font, plaque, normalize({ dual: false, letters, border: 'none' }));
+            expect(plain.parts.length).toBe(1);
+        });
+    it('assigns plates, names, supports, texture modifiers and tower locations in the 3MF', () => {
+        const down = build(M, font, plaque, normalize({ letters: 'inlay', down: true, fuzzy: true }));
+        const box = boxModel(M, 8, defaults.thickness, '#11100A');
+        const files = unzipSync(
+            archive([
+                { model: down, name: 'Ink & Sky <Blue>', down: true },
+                { model: box, name: 'Box', down: false, box: true },
+            ]),
+        );
+        const cfg = strFromU8(files['Metadata/model_settings.config']);
+        expect(cfg.match(/<plate>/g)).toHaveLength(2);
+        expect(cfg.match(/enable_support/g)).toHaveLength(1);
+        expect(cfg.match(/modifier_part/g)).toHaveLength(1);
+        expect(cfg).toContain('Ink &amp; Sky &lt;Blue&gt;');
+        const project = JSON.parse(strFromU8(files['Metadata/project_settings.config']));
+        expect(project.wipe_tower_y).toEqual(['170', '170']);
+        expect(project.filament_colour).toHaveLength(3);
+        for (const [key, values] of Object.entries(project)) {
+            if (key.startsWith('filament_') || key.startsWith('nozzle_temperature')) expect(values, key).toHaveLength(3);
+        }
+        expect(project.flush_volumes_matrix).toHaveLength(9);
+        expect(files['3D/Objects/object_2.model']).toBeDefined();
+    });
+});
+describe('box fit', () => {
+    for (const depth of [2.6, 3.175, 3.32] as const) {
+        it(
+            'fits the plaque posts, shoulders and lettering at ' + depth + ' mm',
+            () => {
+                const opts = normalize({
+                    letters: depth === 2.6 ? 'inlay' : 'raised',
+                    border: depth === 2.6 ? 'inlay' : 'contrast',
+                    thickness: depth,
+                });
+                const parts = build(M, font, plaque, opts).parts.map(solid);
+                const sample = M.Manifold.union(parts);
+                const upright = sample.rotate([90, 0, 0]);
+                for (const count of [1, 8, 12, 16, maxSlots(depth)]) {
+                    const fixture = solid(boxModel(M, count, depth, plaque.color).parts[0]);
+                    const bounds = fixture.boundingBox();
+                    expect(bounds.max[0] - bounds.min[0]).toBeCloseTo(width, 1);
+                    expect(bounds.max[1] - bounds.min[1]).toBeCloseTo(length(depth, count), 1);
+                    expect(bounds.max[2]).toBeCloseTo(seat + wall);
+                    expect(length(depth, count)).toBeLessThanOrEqual(235);
+                    for (const i of new Set([0, Math.floor(count / 2), count - 1])) {
+                        const y = (i - (count - 1) / 2) * pitch(depth) + 1.21;
+                        for (const [dx, dy, dz] of [
+                            [0, 0, 0],
+                            [-0.18, 0.18, 0],
+                            [0.18, -0.18, 0],
+                            [0, 0, 2.8],
+                        ]) {
+                            const fitted = upright.translate(dx, y + dy, seat + 11 + dz);
+                            const overlap = fixture.intersect(fitted);
+                            expect(
+                                Math.abs(overlap.volume()),
+                                'slot ' + i + ' of ' + count + ', offset ' + [dx, dy, dz],
+                            ).toBeLessThan(0.01);
+                            overlap.delete();
+                            fitted.delete();
+                        }
+                    }
+                    fixture.delete();
+                }
+                for (const obj of [...parts, sample, upright]) obj.delete();
+                expect(() => boxModel(M, maxSlots(depth) + 1, depth, '#FFFFFF')).toThrow('box');
+            },
+            60000,
+        );
+    }
+});

@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+.envrc
+.tempfiles/
+.claude/
+.agents/
+.vscode/
+opencode.json
+AGENTS.md
+CLAUDE.md
+*.tsbuildinfo
+*.log
+*.3mf
+.DS_Store
