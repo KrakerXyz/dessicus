@@ -77,6 +77,11 @@ try {
         assert.ok((await pixels()) === initial, 'double-click must also restore the top view');
     };
     await ready();
+    const name = 'Dessicus Maximus Plate Studio';
+    assert.equal(await page.evaluate(() => document.title), name);
+    assert.equal(await page.locator('h1').textContent(), name);
+    assert.equal(await page.locator('.queue [data-wiz-name="download"]').count(), 1);
+    assert.ok(await action('add_box').isVisible());
     await shoot('main');
     await verifyReset();
     await action('single').click();
@@ -103,9 +108,45 @@ try {
     await action('face_down').click();
     assert.equal(await action('border').inputValue(), 'inlay');
     await action('fuzzy').click();
-    await action('font').selectOption('mono');
+    await action('font').click();
+    const previews = await page.evaluate(async () => {
+        await document.fonts.ready;
+        return Array.from(document.querySelectorAll('#font-options [role="option"] .sample'), (node) => {
+            const family = getComputedStyle(node).fontFamily.split(',')[0].trim();
+            return { family, loaded: [...document.fonts].some((f) => f.family === family && f.status === 'loaded') };
+        });
+    });
+    assert.equal(previews.length, 8);
+    assert.equal(new Set(previews.map((p) => p.family)).size, 8);
+    assert.ok(
+        previews.every((p) => p.loaded),
+        'Every typeface in the list should be loaded',
+    );
+    await shoot('fonts');
+    await action('font_lobster').click();
+    await ready();
+    assert.equal((await action('font').textContent()).trim(), 'Lobster');
+    await shoot('script');
+    await action('font').focus();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Home');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    assert.equal((await action('font').textContent()).trim(), 'IBM Plex Mono');
+    console.log('Verified eight live font samples, mouse selection and keyboard navigation');
     await action('layout').selectOption('centered');
     await action('add_box').click();
+    assert.equal(await page.locator('.styles').count(), 0);
+    assert.equal(await action('font').count(), 0);
+    assert.equal(await action('fuzzy').count(), 0);
+    await action('box_thickness').selectOption('3.32');
+    await action('design_plaques').click();
+    assert.equal(await action('thickness').inputValue(), '3.32');
+    assert.equal(await action('color_name').inputValue(), 'Cobalt Blue');
+    await action('thickness').selectOption('3.175');
+    await action('add_box').click();
+    assert.equal(await action('box_thickness').inputValue(), '3.175');
+    assert.equal(await action('select_box').count(), 1);
     await action('slots').fill('14');
     await action('slots').press('Enter');
     await action('slots').blur();
@@ -117,8 +158,15 @@ try {
     await page.reload({ waitUntil: 'networkidle' });
     await ready();
     assert.equal(await action('slots').inputValue(), '14');
-    assert.equal(await action('font').inputValue(), 'mono');
+    assert.equal(await page.locator('.styles').count(), 0);
+    await action('design_plaques').click();
+    assert.equal((await action('font').textContent()).trim(), 'IBM Plex Mono');
+    assert.equal(await action('color_name').inputValue(), 'Cobalt Blue');
+    await action('select_box').click();
     await action('select_plaque').last().click();
+    console.log('Verified separate box controls, shared thickness and persisted selection');
+    await action('font').click();
+    await action('font_fredoka').click();
     if (local) {
         await action('color_name').fill('private-draft-canary');
     }
@@ -162,7 +210,24 @@ try {
     assert.ok(settings.includes('14-slot storage box'));
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(350);
+    await page.evaluate(() => window.scrollTo(0, 0));
     await shoot('mobile');
+    await action('font').click();
+    const fits = await page.locator('#font-options').evaluate((node) => {
+        const r = node.getBoundingClientRect();
+        return r.x >= 0 && r.right <= innerWidth && r.y >= 0 && r.bottom <= innerHeight;
+    });
+    assert.ok(fits, 'Font list must fit on mobile');
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 320, height: 750 });
+    await action('font').click();
+    await action('font_grotesk').click();
+    assert.ok(await page.locator('.picker-trigger .sample').evaluate((n) => n.clientWidth >= n.scrollWidth));
+    await page.setViewportSize({ width: 390, height: 844 });
+    await action('add_box').click();
+    await ready();
+    await shoot('mobile-box');
+    assert.equal(await page.locator('.styles').count(), 0);
     assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
     await page.waitForTimeout(2300);
     assert.ok(relay.includes(204));

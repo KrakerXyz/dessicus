@@ -43,17 +43,33 @@ function restore() {
                     .slice(0, maxPlates)
                 : [];
             const storage = !!saved.storage;
-            if (plaques.length || storage)
+            const boxThickness: Settings['thickness'] =
+                !plaques.length && [2.6, 3.175, 3.32].includes(saved.boxThickness) ? saved.boxThickness : s.thickness;
+            if (plaques.length || storage) {
+                const selected = Math.min(
+                    Math.max(Number.isInteger(saved.selected) ? saved.selected : 0, 0),
+                    plaques.length - (storage ? 0 : 1),
+                );
+                const lastPlaque =
+                    selected < plaques.length
+                        ? selected
+                        : Math.min(
+                            Math.max(Number.isInteger(saved.lastPlaque) ? saved.lastPlaque : 0, 0),
+                            Math.max(0, plaques.length - 1),
+                        );
                 return {
                     options: s,
                     plaques,
                     storage,
                     slots: Number.isInteger(saved.slots)
-                        ? Math.max(1, Math.min(saved.slots, maxSlots(s.thickness)))
+                        ? Math.max(1, Math.min(saved.slots, maxSlots(boxThickness)))
                         : 8,
                     boxColor: /^#[a-f0-9]{6}$/i.test(saved.boxColor) ? String(saved.boxColor) : '#7768E4',
-                    selected: Math.max(0, Math.min(Number(saved.selected) || 0, plaques.length - (storage ? 0 : 1))),
+                    selected,
+                    boxThickness,
+                    lastPlaque,
                 };
+            }
         }
     } catch {
         clientError('storage_read');
@@ -65,6 +81,8 @@ function restore() {
         slots: 8,
         boxColor: '#7666E6',
         selected: 0,
+        lastPlaque: 0,
+        boxThickness: defaults.thickness,
     };
 }
 export function useStudio() {
@@ -79,7 +97,10 @@ export function useStudio() {
     const current = computed(() => state.value.plaques[state.value.selected] as Plaque | undefined);
     const isBox = computed(() => !current.value && state.value.storage);
     const total = computed(() => state.value.plaques.length + Number(state.value.storage));
-    const max = computed(() => maxSlots(settings.value.thickness));
+    const boxThickness = computed(() =>
+        state.value.plaques.length ? settings.value.thickness : state.value.boxThickness,
+    );
+    const max = computed(() => maxSlots(boxThickness.value));
     const worker = new Worker(new URL('./generator.worker.ts', import.meta.url), { type: 'module' });
     let revision = 0,
         timer = 0,
@@ -104,12 +125,26 @@ export function useStudio() {
         const next = { ...settings.value, ...change };
         if (change.dual && !settings.value.dual && next.border === 'raised') next.border = 'contrast';
         state.value.options = normalize(next);
+        clampBox();
+    }
+    function setBoxThickness(thickness: Settings['thickness']) {
+        if (state.value.plaques.length) {
+            style({ thickness });
+            return;
+        }
+        state.value.boxThickness = thickness;
+        clampBox();
+    }
+    function clampBox() {
         if (state.value.slots > max.value) {
             state.value.slots = max.value;
             notify('Slot count reduced to fit a 256 mm bed.');
         }
     }
     function choose(index: number) {
+        if (index < state.value.plaques.length) {
+            state.value.lastPlaque = index;
+        }
         state.value.selected = index;
         error.value = '';
     }
@@ -122,14 +157,32 @@ export function useStudio() {
     }
     function add(p: Plaque) {
         if (state.value.plaques.length >= maxPlates) return;
+        if (!state.value.plaques.length) {
+            style({ thickness: boxThickness.value });
+            if (boxThickness.value !== settings.value.thickness) {
+                notify('Raised lettering needs a 3.175 mm plaque. The box will match.');
+            }
+        }
         state.value.plaques.push({ ...p });
+        clampBox();
         choose(state.value.plaques.length - 1);
     }
     function remove(index: number) {
         if (total.value <= 1) return;
-        if (index >= state.value.plaques.length) state.value.storage = false;
-        else state.value.plaques.splice(index, 1);
-        choose(Math.min(state.value.selected - Number(state.value.selected > index), total.value - 1));
+        const project = state.value;
+        if (index >= project.plaques.length) {
+            project.storage = false;
+            choose(project.lastPlaque);
+            return;
+        }
+        const wasBox = isBox.value;
+        project.boxThickness = boxThickness.value;
+        project.plaques.splice(index, 1);
+        project.lastPlaque = Math.max(
+            0,
+            Math.min(project.lastPlaque - Number(index < project.lastPlaque), project.plaques.length - 1),
+        );
+        choose(wasBox || !project.plaques.length ? project.plaques.length : project.lastPlaque);
     }
     function changeColor(value: string) {
         if (current.value) current.value.color = value;
@@ -168,6 +221,7 @@ export function useStudio() {
                     number: total.value,
                     plates: total.value,
                     kind: 'storage',
+                    thickness: boxThickness.value,
                     slots,
                     name: '',
                     material: '',
@@ -180,7 +234,15 @@ export function useStudio() {
                     fuzzy: false,
                 });
         }
-        worker.postMessage({ kind, id: revision, settings: s, plaques: entries, slots, boxColor });
+        worker.postMessage({
+            kind,
+            id: revision,
+            settings: s,
+            plaques: entries,
+            slots,
+            boxColor,
+            boxThickness: boxThickness.value,
+        });
     }
     function download() {
         if (saving.value) return;
@@ -257,6 +319,8 @@ export function useStudio() {
         current,
         total,
         isBox,
+        boxThickness,
+        setBoxThickness,
         model,
         error,
         note,

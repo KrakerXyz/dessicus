@@ -38,10 +38,15 @@ export function outlines(
     const b = path.getBoundingBox(),
         scale = Math.min(width / (b.x2 - b.x1), height / (b.y2 - b.y1));
     if (!Number.isFinite(scale) || scale <= 0) throw Error('invalid');
-    if ((b.y2 - b.y1) * scale < 2.6) throw Error('long');
+    // Wide display faces can need a slightly narrower aspect ratio for long material names.
+    // Limit the adjustment to a 23% reduction in width at the minimum letter height.
+    const vertical = Math.max(scale, 2.6 / (b.y2 - b.y1));
+    if (!Number.isFinite(vertical) || scale < vertical * 0.77) {
+        throw Error('long');
+    }
     const off = x - (align === 'left' ? b.x1 : align === 'right' ? b.x2 : (b.x1 + b.x2) * 0.5) * scale;
-    const baseline = y + (scale * (b.y1 + b.y2)) / 2;
-    const point = (cx: number, cy: number): Vec2 => [off + cx * scale, baseline - cy * scale];
+    const baseline = y + (vertical * (b.y1 + b.y2)) / 2;
+    const point = (cx: number, cy: number): Vec2 => [off + cx * scale, baseline - cy * vertical];
     let ring: Vec2[] = [];
     const rings: Vec2[][] = [];
     for (const c of path.commands) {
@@ -65,7 +70,7 @@ export function outlines(
             }
         }
     }
-    // Keep counters open. The three fonts can have different winding conventions.
+    // Keep counters open. Different fonts can have different winding conventions.
     const area = rings.reduce(
         (a, r) => a + r.reduce((s, p, i) => s + p[0] * r[(i + 1) % r.length][1] - p[1] * r[(i + 1) % r.length][0], 0),
         0,

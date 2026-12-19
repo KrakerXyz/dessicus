@@ -1,4 +1,5 @@
 import { describe, it, beforeAll, expect } from 'vitest';
+import { fonts, fontIds } from '../core/src/fonts';
 import fs from 'node:fs';
 import Module, { type ManifoldToplevel } from 'manifold-3d';
 import opentype from 'opentype.js';
@@ -53,7 +54,8 @@ describe('plaque editor', () => {
     it('fits all catalogue labels in every layout and font', () => {
         expect(catalog.length).toBeGreaterThan(300);
         expect(new Set(catalog.map((v) => v.code)).size).toBe(catalog.length);
-        for (const f of [font, load('ibm-plex-mono', 600), load('barlow-condensed', 700)]) {
+        for (const id of fontIds) {
+            const f = load(fonts[id].family, fonts[id].weight);
             const seen = new Set<string>();
             for (const p of catalog) {
                 for (const [v, w] of [
@@ -69,6 +71,19 @@ describe('plaque editor', () => {
             }
         }
     }, 30000);
+    for (const id of fontIds) {
+        it('builds closed meshes with ' + fonts[id].name, () => {
+            const f = load(fonts[id].family, fonts[id].weight);
+            for (const letters of ['inlay', 'raised', 'recessed'] as const) {
+                const s = normalize({ font: id, letters });
+                expect(s.font).toBe(id);
+                const result = build(M, f, { ...plaque, name: 'Velvet Blue', material: 'PETG Translucent' }, s);
+                for (const item of result.parts) {
+                    solid(item).delete();
+                }
+            }
+        });
+    }
     it('rejects invalid titles and missing glyphs', () => {
         for (const [name, reason] of [
             [' ', 'empty'],

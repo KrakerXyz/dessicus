@@ -53,29 +53,29 @@
     <main class="wrap">
         <div class="intro">
             <div>
-                <h1>Plaque studio</h1>
-                <p>Design filament plaques and storage boxes for Dessicus Maximus.</p>
+                <h1>Dessicus Maximus Plate Studio</h1>
+                <p>Design filament plaques and matching storage boxes for 3D printing.</p>
             </div>
-            <div class="export">
+            <div class="design-modes" role="group" aria-label="Design">
                 <button
-                    class="primary"
-                    data-wiz-name="download"
-                    :disabled="saving || !total"
-                    @click="download"
+                    type="button"
+                    data-wiz-name="design_plaques"
+                    :aria-pressed="!isBox"
+                    @click="state.plaques.length ? choose(state.lastPlaque) : openCatalog(true)"
                 >
-                    <LoaderCircle v-if="saving" class="spin" />
-                    <Download v-else />
-                    {{ saving ? 'Building…' : 'Download 3MF' }}
-                    <span>{{ total }} {{ total === 1 ? 'plate' : 'plates' }}</span>
+                    <Palette />
+                    {{ state.plaques.length ? 'Plaques' : 'Add plaque' }}
                 </button>
-                <button class="disclosure" data-wiz-name="privacy" @click="privacy?.showModal()">
-                    <Info />
-                    Downloads log plaque text and print settings.
+                <button
+                    type="button"
+                    data-wiz-name="add_box"
+                    :aria-pressed="isBox"
+                    @click="addBox"
+                >
+                    <Box />
+                    {{ state.storage ? 'Storage box' : 'Add storage box' }}
                 </button>
             </div>
-        </div>
-        <div v-if="error" class="error" role="alert">
-            {{ error }}
         </div>
         <div class="workspace">
             <div class="design">
@@ -86,7 +86,7 @@
                     :caption="caption"
                     :error="previewError"
                 />
-                <section class="card queue">
+                <section class="card queue" aria-label="Build plates">
                     <div class="section-head">
                         <h2>
                             <Layers3 />
@@ -94,10 +94,6 @@
                             <span class="count">{{ total }}</span>
                         </h2>
                         <div class="add-actions">
-                            <button class="secondary" data-wiz-name="add_box" @click="addBox">
-                                <PackageOpen />
-                                {{ state.storage ? 'Edit box' : 'Add box' }}
-                            </button>
                             <button
                                 class="purple"
                                 data-wiz-name="add_plaque"
@@ -162,7 +158,10 @@
                                 <span class="mini bin" :style="{ '--chip': state.boxColor }"><Box /></span>
                                 <span class="row-name">
                                     <strong>Storage box</strong>
-                                    <small>{{ state.slots }} slots · {{ settings.thickness }} mm plaques</small>
+                                    <small>
+                                        {{ state.slots }} {{ state.slots === 1 ? 'slot' : 'slots' }} ·
+                                        {{ boxThickness }} mm plaques
+                                    </small>
                                 </span>
                             </button>
                             <button
@@ -184,6 +183,30 @@
                                 : 'Each item gets its own plate in a single 3MF.'
                         }}
                     </p>
+                    <div v-if="error" class="error" role="alert">
+                        {{ error }}
+                    </div>
+                    <div class="export">
+                        <button
+                            class="primary"
+                            data-wiz-name="download"
+                            :disabled="saving || !total"
+                            @click="download"
+                        >
+                            <LoaderCircle v-if="saving" class="spin" />
+                            <Download v-else />
+                            {{ saving ? 'Building…' : 'Download 3MF' }}
+                            <span>{{ total }} {{ total === 1 ? 'plate' : 'plates' }}</span>
+                        </button>
+                        <button class="disclosure" data-wiz-name="privacy" @click="privacy?.showModal()">
+                            <Info />
+                            {{
+                                state.plaques.length
+                                    ? 'Downloads log plaque text and print settings.'
+                                    : 'Downloads log box dimensions and settings.'
+                            }}
+                        </button>
+                    </div>
                 </section>
                 <div class="print-note">
                     <Printer />
@@ -193,10 +216,10 @@
                             The project uses a P1S 0.4 mm layout with PLA presets. In Bambu Studio, select your printer,
                             plate and filament profiles before slicing.
                         </p>
-                        <p v-if="settings.down">
+                        <p v-if="!isBox && settings.down">
                             Face-down printing uses support under the tapered posts.
                         </p>
-                        <p v-if="settings.fuzzy">
+                        <p v-if="!isBox && settings.fuzzy">
                             Fuzzy skin textures the outer edges of the plaque only. The posts and flat lettering stay
                             smooth.
                         </p>
@@ -223,7 +246,6 @@
                                 ref="nameInput"
                                 v-model="current.name"
                                 data-wiz-name="color_name"
-                                placeholder="e.g. Pumpkin Orange"
                                 maxlength="40"
                                 @blur="current.name = current.name.trim()"
                             />
@@ -249,17 +271,18 @@
                                 v-model="current.material"
                                 maxlength="28"
                                 data-wiz-name="material"
-                                placeholder="e.g. PLA Basic"
                                 @blur="current.material = current.material.trim()"
                             />
                         </label>
                         <label>
-                            <span>Item number</span>
+                            <span>
+                                Item number
+                                <small class="optional">(optional)</small>
+                            </span>
                             <input
                                 v-model="current.code"
                                 maxlength="16"
                                 data-wiz-name="item"
-                                placeholder="Optional"
                                 @blur="current.code = current.code.trim()"
                             />
                         </label>
@@ -329,15 +352,49 @@
                         </button>
                     </div>
                     <p class="subtle">
-                        Choose 1–{{ max }} slots. Slot width follows the finished plaque thickness, with 0.35 mm
-                        clearance on each side. The box has a 19.05 mm base and 6.35 mm dividers.
+                        Choose a preset or enter any number from 1 to {{ max }}.
                     </p>
+                    <div class="fields">
+                        <label class="wide">
+                            <span>Plaque thickness</span>
+                            <select
+                                data-wiz-name="box_thickness"
+                                :value="boxThickness"
+                                @change="setBoxThickness(Number(value($event)) as Settings['thickness'])"
+                            >
+                                <option v-if="!state.plaques.length || !raised(settings)" :value="2.6">2.60 mm</option>
+                                <option :value="3.175">3.175 mm · ⅛″</option>
+                                <option :value="3.32">3.32 mm</option>
+                            </select>
+                        </label>
+                    </div>
+                    <p class="subtle">
+                        {{
+                            state.plaques.length
+                                ? 'Changing this also updates every plaque in this file.'
+                                : 'Match this to the finished thickness of your plaques.'
+                        }}
+                    </p>
+                    <div class="box-fit">
+                        <div>
+                            <span>Slot width</span>
+                            <strong>{{ slotWidth(boxThickness) }} mm</strong>
+                        </div>
+                        <div>
+                            <span>Clearance per side</span>
+                            <strong>{{ sideClearance }} mm</strong>
+                        </div>
+                        <div>
+                            <span>Box length</span>
+                            <strong>{{ boxLength(boxThickness, state.slots).toFixed(1) }} mm</strong>
+                        </div>
+                    </div>
                 </section>
-                <section class="card styles">
+                <section v-if="!isBox" class="card styles">
                     <div class="section-head">
                         <h2>
                             <SlidersHorizontal />
-                            Print settings
+                            Plaque print settings
                         </h2>
                         <span class="scope">All plaques</span>
                     </div>
@@ -404,16 +461,7 @@
                         </p>
                     </div>
                     <div class="fields equal">
-                        <label>
-                            <span>Font</span>
-                            <select
-                                data-wiz-name="font"
-                                :value="settings.font"
-                                @change="style({ font: value($event) as Settings['font'] })"
-                            >
-                                <option v-for="(label, key) in fonts" :key="key" :value="key">{{ label }}</option>
-                            </select>
-                        </label>
+                        <FontPicker :selected="settings.font" @change="style({ font: $event })" />
                         <label>
                             <span>Layout</span>
                             <select
@@ -551,10 +599,11 @@ import {
     SlidersHorizontal,
     LoaderCircle,
 } from '@lucide/vue';
-import { fonts, fromStock, inkColor, maxPlates, raised, type Settings } from '../../../core/src/model';
-import { length as boxLength } from './box';
+import { fromStock, inkColor, maxPlates, raised, type Settings } from '../../../core/src/model';
+import { length as boxLength, sideClearance, slotWidth } from './box';
 import Preview from './Preview.vue';
 import Catalog from './Catalog.vue';
+import FontPicker from './FontPicker.vue';
 import { useStudio } from './useStudio';
 const {
     state,
@@ -562,6 +611,8 @@ const {
     settings,
     total,
     isBox,
+    boxThickness,
+    setBoxThickness,
     model,
     error,
     note,
@@ -588,7 +639,7 @@ const styles = ['raised', 'recessed', 'inlay'] as const,
     inks = ['auto', 'black', 'white'] as const;
 const caption = computed(() =>
     isBox.value
-        ? '57.65 × ' + boxLength(settings.value.thickness, state.value.slots).toFixed(1) + ' × 25.4 mm'
+        ? '57.65 × ' + boxLength(boxThickness.value, state.value.slots).toFixed(1) + ' × 25.4 mm'
         : '64 × 22 × ' + settings.value.thickness + ' mm',
 );
 function title(k: string) {

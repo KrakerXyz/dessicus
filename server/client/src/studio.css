@@ -156,11 +156,74 @@ h1 {
     font-size: 15px;
     margin-top: 8px;
 }
-.export {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
+.design-modes {
+    display: flex;
+    flex-shrink: 0;
+    gap: 5px;
+    padding: 5px;
+    background: white;
+    border: 1px solid var(--line);
+    border-radius: 15px;
+    box-shadow: 0 2px 4px #16244705;
 }
+.design-modes button {
+    min-height: 43px;
+    padding-inline: 19px;
+    font-size: 14px;
+    border-radius: 10px;
+    color: #565b72;
+}
+.design-modes button:hover {
+    background: var(--pale);
+}
+.design-modes button[aria-pressed='true'] {
+    color: white;
+    background: var(--accent);
+    box-shadow: 0 2px 6px #4233cc25;
+}
+.design-modes svg {
+    width: 19px;
+    height: 19px;
+}
+.optional {
+    margin-left: 4px;
+    display: inline;
+    color: var(--muted);
+    font-size: 11px;
+}
+.export {
+    flex-direction: row-reverse;
+    gap: 12px;
+    padding-top: 16px;
+    margin-top: 16px;
+    border-top: 1px solid var(--line);
+}
+.disclosure {
+    white-space: normal;
+    text-align: left;
+    line-height: 1.5;
+}
+.box-fit {
+    display: grid;
+    gap: 10px;
+    background: #f7f7fc;
+    border-radius: 11px;
+    padding: 16px;
+    margin-top: 18px;
+    font-size: 13px;
+    color: var(--muted);
+}
+.box-fit div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+.box-fit strong {
+    font-weight: 600;
+    color: #383a52;
+    font-variant-numeric: tabular-nums;
+}
+
 .primary {
     background: var(--accent);
     color: white;
@@ -226,7 +289,7 @@ aside {
     background: #fff;
 }
 .preview {
-    height: clamp(355px, 32vw, 465px);
+    height: clamp(345px, 29vw, 425px);
     isolation: isolate;
     overflow: hidden;
     position: relative;
@@ -929,6 +992,18 @@ dialog::backdrop {
     .preview {
         height: 350px;
     }
+    .export {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+    }
+    .export .disclosure {
+        text-align: center;
+    }
+    .design-modes button {
+        padding-inline: 12px;
+        font-size: 13px;
+    }
     .add-actions button {
         font-size: 12px;
         padding: 0 8px;
@@ -984,7 +1059,35 @@ dialog::backdrop {
     }
     .intro {
         margin: 23px 0 16px;
+        align-items: stretch;
+        flex-direction: column;
+        gap: 15px;
     }
+    .design-modes button {
+        flex: 1;
+    }
+    .intro h1 {
+        font-size: clamp(25px, 6vw, 32px);
+        text-wrap: balance;
+        letter-spacing: -1px;
+    }
+    .design-modes {
+        width: 100%;
+    }
+    .design-modes button {
+        padding-inline: 7px;
+    }
+    .queue .add-actions,
+    .queue h2 {
+        width: auto;
+    }
+    .queue .section-head {
+        flex-wrap: nowrap;
+    }
+    .queue .add-actions button {
+        padding-inline: 10px;
+    }
+
     .nav-inner {
         height: 63px;
     }
@@ -1060,17 +1163,6 @@ dialog::backdrop {
         padding: 16px;
         border-radius: 14px;
     }
-    .queue .section-head {
-        flex-wrap: wrap;
-        gap: 12px;
-    }
-    .queue h2 {
-        width: 100%;
-    }
-    .add-actions {
-        width: 100%;
-        gap: 8px;
-    }
     .add-actions button {
         flex: 1;
         font-size: 13px;
@@ -1139,6 +1231,14 @@ dialog::backdrop {
     }
 }
 @media (max-width: 380px) {
+    .optional {
+        display: none;
+    }
+    .design-modes button {
+        padding-inline: 3px;
+        gap: 5px;
+        font-size: 12px;
+    }
     .profile,
     .section-head h2 svg,
     .hint {

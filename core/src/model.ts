@@ -1,3 +1,4 @@
+import { fontIds, type FontId } from './fonts';
 import stock from './filaments.json';
 export const catalog = stock.toSorted((a, b) => a.material.localeCompare(b.material) || a.name.localeCompare(b.name));
 export interface Plaque {
@@ -12,7 +13,7 @@ export interface Settings {
     letters: 'raised' | 'recessed' | 'inlay',
     border: 'none' | 'raised' | 'contrast' | 'inlay' | 'recessed',
     down: boolean,
-    font: 'grotesk' | 'mono' | 'condensed',
+    font: FontId,
     layout: 'classic' | 'centered' | 'stacked',
     thickness: 2.6 | 3.175 | 3.32,
     fuzzy: boolean,
@@ -44,7 +45,7 @@ export function inkColor(p: Plaque) {
 export function normalize(raw: Partial<Settings>): Settings {
     const result = { ...defaults };
     for (const k of ['dual', 'fuzzy', 'down'] as const) if (typeof raw[k] === 'boolean') result[k] = raw[k];
-    if (raw.font && ['grotesk', 'mono', 'condensed'].includes(raw.font)) result.font = raw.font;
+    if (raw.font && fontIds.includes(raw.font)) result.font = raw.font;
     if (raw.layout && ['classic', 'centered', 'stacked'].includes(raw.layout)) result.layout = raw.layout;
     if (raw.letters && ['raised', 'recessed', 'inlay'].includes(raw.letters)) result.letters = raw.letters;
     if (raw.border && ['none', 'raised', 'contrast', 'inlay', 'recessed'].includes(raw.border))
@@ -70,4 +71,3 @@ export function dimensions(s: Settings) {
 }
 export type Part = { role: 'body' | 'detail' | 'modifier', verts: Float32Array, indices: Uint32Array };
 export type Model = { parts: Part[], colors: string[] };
-export const fonts = { grotesk: 'Space Grotesk', mono: 'IBM Plex Mono', condensed: 'Barlow Condensed' };

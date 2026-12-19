@@ -79,7 +79,7 @@ it('keeps the public event relay bounded and anonymous', async () => {
     expect((await post(origin)).status).toBe(429);
 });
 it('assigns stable telemetry actions to editor controls', () => {
-    for (const file of ['App', 'Catalog', 'Preview']) {
+    for (const file of ['App', 'Catalog', 'Preview', 'FontPicker']) {
         const code = readFileSync('server/client/src/' + file + '.vue', 'utf8');
         for (const m of code.matchAll(/<(button|input|select|a)\b[^>]*>/gs)) expect(m[0]).toContain('data-wiz-name');
     }

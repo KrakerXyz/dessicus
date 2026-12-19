@@ -1,9 +1,7 @@
 import Module from 'manifold-3d';
 import wasm from 'manifold-3d/manifold.wasm?url';
 import opentype from 'opentype.js';
-import grotesk from '@fontsource/space-grotesk/files/space-grotesk-latin-700-normal.woff?url';
-import mono from '@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-600-normal.woff?url';
-import condensed from '@fontsource/barlow-condensed/files/barlow-condensed-latin-700-normal.woff?url';
+import { fontUrls } from './fontFiles';
 import { build } from './geometry';
 import { boxModel } from './box';
 import { archive, type Plate } from './export3mf';
@@ -17,7 +15,7 @@ function fontFor(font: Settings['font']) {
     if (!fonts.has(font))
         fonts.set(
             font,
-            fetch({ grotesk, mono, condensed }[font]).then(async (r) => opentype.parse(await r.arrayBuffer())),
+            fetch(fontUrls[font]).then(async (r) => opentype.parse(await r.arrayBuffer())),
         );
     return fonts.get(font)!;
 }
@@ -28,6 +26,8 @@ export type Job = {
     plaques: Plaque[],
     slots: number,
     boxColor: string,
+    /** Finished plaque thickness in mm for the box guides. */
+    boxThickness: Settings['thickness'],
 };
 self.onmessage = async ({ data: job }: MessageEvent<Job>) => {
     const { id, kind, plaques, slots } = job;
@@ -46,7 +46,7 @@ self.onmessage = async ({ data: job }: MessageEvent<Job>) => {
                 name: slots + '-slot storage box',
                 down: false,
                 box: true,
-                model: boxModel(M, slots, s.thickness, job.boxColor),
+                model: boxModel(M, slots, plaques.length ? s.thickness : job.boxThickness, job.boxColor),
             });
         if (kind === 'preview') self.postMessage({ id, kind, model: plates[0].model });
         else {

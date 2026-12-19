@@ -5,6 +5,8 @@ import { rounded, feet } from './geometry';
 export const seat = 19.05;
 export const wall = 6.35;
 export const width = 57.65;
+export const sideClearance = 0.35;
+export const slotWidth = (depth: number) => Math.round((depth + 2 * sideClearance) * 1000) / 1000;
 export const pitch = (depth: number) => Math.round((depth + 2.38) * 1000) / 1000;
 export const length = (depth: number, n: number) => pitch(depth) * (n - 1) + 15.54;
 export const maxSlots = (depth: number) => Math.floor((235 - 15.54) / pitch(depth)) + 1;
@@ -108,8 +110,8 @@ export function boxModel(M: ManifoldToplevel, n: number, depth: number, color: s
         const cuts: Manifold[] = [cavity];
         for (let i = 0; i < n; i++) {
             const back = i * pitch(depth) - last + 1.21;
-            const left = back - depth - 0.35,
-                right = back + 0.35;
+            const left = back - depth - sideClearance,
+                right = back + sideClearance;
             const slit: Vec3[] = [];
             for (const [z, lead] of [
                 [seat, 0],

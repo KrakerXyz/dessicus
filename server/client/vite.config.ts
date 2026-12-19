@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import vue from '@vitejs/plugin-vue';
+import { fonts } from '../../core/src/fonts';
 export default defineConfig({
     plugins: [
         vue(),
@@ -9,9 +10,7 @@ export default defineConfig({
             name: 'client-notices',
             generateBundle() {
                 const packages = [
-                    '@fontsource/space-grotesk',
-                    '@fontsource/ibm-plex-mono',
-                    '@fontsource/barlow-condensed',
+                    ...Object.values(fonts).map(({ family }) => '@fontsource/' + family),
                     '@fontsource/inter',
                     '@lucide/vue',
                     'vue',

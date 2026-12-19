@@ -1,3 +1,4 @@
+import { fontIds } from './fonts.js';
 import { z } from 'zod';
 export const identifier = z.string().regex(/^[\w-]{8,64}$/);
 const short = z.string().regex(/^[a-z0-9_-]{1,48}$/);
@@ -33,7 +34,7 @@ const generated = z
         down: z.boolean(),
         letters: z.enum(['inlay', 'recessed', 'raised']),
         border: z.enum(['none', 'raised', 'inlay', 'contrast', 'recessed']),
-        font: z.enum(['mono', 'grotesk', 'condensed']),
+        font: z.enum(fontIds),
         layout: z.enum(['classic', 'centered', 'stacked']),
         thickness: z.number().min(2.6).max(3.32),
         fuzzy: z.boolean(),
