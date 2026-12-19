@@ -1051,8 +1051,11 @@ dialog::backdrop {
     .styles {
         order: 4;
     }
-    .print-note {
+    .printer {
         order: 5;
+    }
+    .print-note {
+        order: 6;
     }
     .intro p {
         font-size: 13px;

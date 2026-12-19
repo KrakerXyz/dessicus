@@ -84,10 +84,43 @@ try {
     assert.ok(await action('add_box').isVisible());
     await shoot('main');
     await verifyReset();
+    assert.equal(await action('nozzle').inputValue(), '0.4');
+    assert.equal(await action('letter_nozzle').inputValue(), '0.4');
+    assert.equal(await action('layer').inputValue(), '0.2');
+    assert.ok(await action('letter_nozzle').isDisabled());
+    await action('printer').selectOption('H2C');
+    await action('nozzle').selectOption('0.2');
+    assert.equal(await action('letter_nozzle').inputValue(), '0.2');
+    assert.equal(await action('layer').inputValue(), '0.1');
+    assert.deepEqual(
+        await action('layer')
+            .locator('option')
+            .evaluateAll((nodes) => nodes.map((n) => n.value)),
+        ['0.08', '0.1', '0.12'],
+    );
+    await action('nozzle').selectOption('0.6');
+    assert.equal(await action('layer').inputValue(), '0.3');
+    assert.ok(await action('letter_nozzle').isDisabled());
+    await action('nozzle').selectOption('0.4');
+    await action('printer').selectOption('H3C');
+    await action('nozzle').selectOption('0.6');
+    await action('letter_nozzle').selectOption('0.2');
+    assert.equal(await action('layer').inputValue(), '0.2');
+    await action('letter_nozzle').selectOption('0.6');
+    assert.equal(await action('layer').inputValue(), '0.3');
+    await action('nozzle').selectOption('0.4');
+    await action('printer').selectOption('H2D');
+    await action('letter_nozzle').selectOption('0.2');
+    await action('layer').selectOption('0.16');
+    await ready();
+    await shoot('mixed');
     await action('single').click();
+    assert.ok(await action('letter_nozzle').isDisabled());
+    assert.equal(await action('letter_nozzle').inputValue(), '0.4');
     await ready();
     await shoot('single');
     await action('dual').click();
+    await action('letter_nozzle').selectOption('0.2');
     await ready();
     assert.equal(await action('border').inputValue(), 'contrast');
     await action('letters_recessed').click();
@@ -138,6 +171,8 @@ try {
     await action('add_box').click();
     assert.equal(await page.locator('.styles').count(), 0);
     assert.equal(await action('font').count(), 0);
+    assert.equal(await action('letter_nozzle').count(), 0);
+    assert.equal(await action('nozzle').inputValue(), '0.4');
     assert.equal(await action('fuzzy').count(), 0);
     await action('box_thickness').selectOption('3.32');
     await action('design_plaques').click();
@@ -161,6 +196,9 @@ try {
     assert.equal(await page.locator('.styles').count(), 0);
     await action('design_plaques').click();
     assert.equal((await action('font').textContent()).trim(), 'IBM Plex Mono');
+    assert.equal(await action('printer').inputValue(), 'H2D');
+    assert.equal(await action('letter_nozzle').inputValue(), '0.2');
+    assert.equal(await action('layer').inputValue(), '0.16');
     assert.equal(await action('color_name').inputValue(), 'Cobalt Blue');
     await action('select_box').click();
     await action('select_plaque').last().click();
@@ -208,6 +246,13 @@ try {
     assert.equal(settings.match(/<plate>/g)?.length, 3);
     assert.equal(settings.match(/modifier_part/g)?.length, 2);
     assert.ok(settings.includes('14-slot storage box'));
+    const print = JSON.parse(strFromU8(archive['Metadata/project_settings.config']));
+    assert.equal(print.multi_nozzle_diameter_mode, '1');
+    assert.equal(print.layer_height, '0.16');
+    assert.equal(print.print_settings_id, '0.16mm Standard @BBL H2D');
+    assert.deepEqual(print.nozzle_diameter, ['0.4', '0.2']);
+    assert.deepEqual(print.filament_diameter_map, ['0.4', '0.2', '0.4', '0.2', '0.4']);
+    console.log('Verified nozzle and layer presets, storage restore and exported 3MF assignments');
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(350);
     await page.evaluate(() => window.scrollTo(0, 0));
@@ -229,6 +274,31 @@ try {
     await shoot('mobile-box');
     assert.equal(await page.locator('.styles').count(), 0);
     assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+    if (local) {
+        await action('delete_plaque').last().click();
+        await action('delete_plaque').click();
+        await action('printer').selectOption('H2C');
+        await action('nozzle').selectOption('0.2');
+        await action('layer').selectOption('0.12');
+        await action('slots').fill('3');
+        await action('slots').blur();
+        await ready();
+        await page.reload({ waitUntil: 'networkidle' });
+        await ready();
+        assert.equal(await action('letter_nozzle').count(), 0);
+        assert.equal(await action('layer').inputValue(), '0.12');
+        const boxDownload = page.waitForEvent('download');
+        await action('download').click();
+        const boxPath = join(dir, 'dessicus-only-box.3mf');
+        await (await boxDownload).saveAs(boxPath);
+        const boxFiles = unzipSync(readFileSync(boxPath));
+        const boxProfile = JSON.parse(strFromU8(boxFiles['Metadata/project_settings.config']));
+        assert.equal(boxProfile.printer_settings_id, 'Bambu Lab H2C 0.2 nozzle');
+        assert.equal(boxProfile.print_settings_id, '0.12mm Balanced Quality @BBL H2C 0.2 nozzle');
+        assert.equal(boxProfile.multi_nozzle_diameter_mode, '0');
+        assert.deepEqual(boxProfile.filament_diameter_map, ['0.2']);
+        console.log('Verified H2C box-only download with a custom layer height');
+    }
     await page.waitForTimeout(2300);
     assert.ok(relay.includes(204));
     assert.ok(relay.every((n) => n === 204));

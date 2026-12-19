@@ -1,3 +1,4 @@
+import { printers } from './printers.js';
 import { fontIds } from './fonts.js';
 import { z } from 'zod';
 export const identifier = z.string().regex(/^[\w-]{8,64}$/);
@@ -19,6 +20,7 @@ const common = z.object({
     sequence: finite,
     level: z.literal('info'),
 });
+const nozzle = z.union([z.literal(0.2), z.literal(0.4), z.literal(0.6)]);
 const generated = z
     .object({
         number: count,
@@ -38,6 +40,11 @@ const generated = z
         layout: z.enum(['classic', 'centered', 'stacked']),
         thickness: z.number().min(2.6).max(3.32),
         fuzzy: z.boolean(),
+        // Keep existing browser sessions valid during deployment.
+        printer: z.enum(printers).optional(),
+        nozzle: nozzle.optional(),
+        letterNozzle: nozzle.optional(),
+        layer: z.number().min(0.06).max(0.42).optional(),
     })
     .strict();
 export const eventSchema = z.discriminatedUnion('name', [

@@ -1,3 +1,5 @@
+import { initialSetup, printSetup, type PrintSetup } from '../../../core/src/printers';
+import { printProfile } from './printProfile';
 import { uuid } from '../../../core/src/uuid';
 import { strToU8, zipSync } from 'fflate';
 import type { Model, Part } from '../../../core/src/model';
@@ -46,7 +48,7 @@ function mesh(part: Part, id: number, down: boolean, height: number) {
     rows.push('</triangles></mesh></object>');
     return rows.join('');
 }
-export function archive(plates: Plate[]): Uint8Array {
+export function archive(plates: Plate[], options: PrintSetup = initialSetup): Uint8Array {
     if (!plates.length || plates.length > 16) throw Error('plates');
     const files: Record<string, Uint8Array> = {};
     const put = (name: string, source: string) => {
@@ -58,7 +60,25 @@ export function archive(plates: Plate[]): Uint8Array {
             '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>',
     );
     put('_rels/.rels', rels(rel(1, '3D/3dmodel.model')));
-    const colors = [...new Set(plates.flatMap((a) => a.model.colors.map((c) => c.toUpperCase())))];
+    const setup = printSetup(
+        options,
+        plates.some((p) => !p.box && p.model.colors.length > 1),
+    );
+    // A black plaque and black lettering can require two different nozzle assignments.
+    const diameter = (index: number) => (index === 1 ? setup.letterNozzle : setup.nozzle);
+    const swatches = plates.flatMap((p) =>
+        p.model.colors.map((color, i) => ({ color: color.toUpperCase(), nozzle: diameter(i) })),
+    );
+    const tools = [...new Map(swatches.map((t) => [t.color + ':' + t.nozzle, t])).values()];
+    const colors = tools.map((t) => t.color);
+    const {
+        width,
+        height: bedHeight,
+        config: profile,
+    } = printProfile(
+        setup,
+        tools.map((t) => t.nozzle),
+    );
     if (colors.length > 16) throw Error('colors');
     // All per-filament settings need one value per project color. A singleton
     // default can lose the second color when Studio slices later plates.
@@ -82,7 +102,8 @@ export function archive(plates: Plate[]): Uint8Array {
         for (const part of model.parts)
             if (part.role !== 'modifier')
                 for (let j = 2; j < part.verts.length; j += 3) height = Math.max(height, part.verts[j]);
-        const tool = (k: number) => colors.indexOf(model.colors[k].toUpperCase()) + 1;
+        const tool = (k: number) =>
+            tools.findIndex((t) => t.color === model.colors[k].toUpperCase() && t.nozzle === diameter(k)) + 1;
         for (const part of model.parts) {
             const id = next++,
                 modifier = part.role === 'modifier',
@@ -139,8 +160,8 @@ export function archive(plates: Plate[]): Uint8Array {
             '" type="model"><components>' +
             components +
             '</components></object>';
-        const x = 128 + (i % cols) * 307.2,
-            y = 128 - Math.floor(i / cols) * 307.2 + (item.box ? 0 : down ? -3.275 : 3.275);
+        const x = width * (0.5 + (i % cols) * 1.2),
+            y = bedHeight * (0.5 - Math.floor(i / cols) * 1.2) + (item.box ? 0 : down ? -3.275 : 3.275);
         items +=
             '<item objectid="' +
             id +
@@ -176,7 +197,7 @@ export function archive(plates: Plate[]): Uint8Array {
             meta('plater_name', name) +
             meta('locked', 0) +
             meta('filament_map_mode', 'Auto For Flush') +
-            meta('filament_maps', perColor('1').join(' ')) +
+            meta('filament_maps', profile.filament_map.join(' ')) +
             meta('filament_volume_maps', perColor('0').join(' ')) +
             '<model_instance>' +
             meta('object_id', id) +
@@ -206,18 +227,10 @@ export function archive(plates: Plate[]): Uint8Array {
             name: 'project_settings',
             version: '02.00.00.00',
             from: 'project',
-            printer_model: 'Bambu Lab P1S',
-            printer_settings_id: 'Bambu Lab P1S 0.4 nozzle',
-            printer_variant: '0.4',
-            print_settings_id: '0.20mm Standard @BBL X1C',
-            nozzle_diameter: ['0.4'],
-            printable_area: ['0x0', '256x0', '256x256', '0x256'],
-            printable_height: '256',
+            ...profile,
             filament_colour: colors,
             filament_colour_type: perColor('0'),
             filament_density: perColor('1.26'),
-            filament_flow_ratio: perColor('0.98'),
-            filament_max_volumetric_speed: perColor('21'),
             filament_soluble: perColor('0'),
             filament_adhesiveness_category: perColor('100'),
             filament_cost: perColor('15.99'),
@@ -242,7 +255,6 @@ export function archive(plates: Plate[]): Uint8Array {
             filament_start_gcode: perColor(' '),
             filament_end_gcode: perColor(' '),
             filament_multi_colour: colors,
-            filament_map: perColor('1'),
             filament_volume_map: perColor('0'),
             filament_is_support: perColor('0'),
             filament_diameter: perColor('1.75'),
@@ -252,15 +264,12 @@ export function archive(plates: Plate[]): Uint8Array {
             flush_volumes_vector: colors.flatMap(() => ['140', '140']),
             different_settings_to_system: Array(colors.length + 2).fill(''),
             filament_type: perColor('PLA'),
-            filament_settings_id: perColor('Bambu PLA Basic @BBL P1S 0.4 nozzle'),
             filament_ids: perColor('GFA00'),
-            layer_height: '0.2',
-            initial_layer_print_height: '0.2',
             brim_type: 'no_brim',
             enable_prime_tower: '1',
             // Large purges into white can run past the back edge at Studio's default position.
             wipe_tower_x: plates.map(() => '55'),
-            wipe_tower_y: plates.map(() => '170'),
+            wipe_tower_y: plates.map(() => String(bedHeight / 2 + 42)),
         }),
     );
     return zipSync(files, { level: 5 });

@@ -1,3 +1,5 @@
+import { printers, nozzles, layerPresets } from '../core/src/printers';
+import { printProfile } from '../server/client/src/printProfile';
 import { describe, it, beforeAll, expect } from 'vitest';
 import { fonts, fontIds } from '../core/src/fonts';
 import fs from 'node:fs';
@@ -115,6 +117,78 @@ describe('plaque editor', () => {
             const plain = build(M, font, plaque, normalize({ dual: false, letters, border: 'none' }));
             expect(plain.parts.length).toBe(1);
         });
+    it('keeps defaults for old projects and removes incompatible mixed sizes', () => {
+        expect(normalize({})).toMatchObject({ printer: 'P1S', nozzle: 0.4, letterNozzle: 0.4, layer: 0.2 });
+        expect(normalize({ printer: 'H2C', nozzle: 0.2, letterNozzle: 0.4, layer: 0.2 })).toMatchObject({
+            nozzle: 0.2,
+            letterNozzle: 0.2,
+            layer: 0.1,
+        });
+        expect(normalize({ printer: 'H2D', nozzle: 0.6, letterNozzle: 0.2, dual: false })).toMatchObject({
+            nozzle: 0.6,
+            letterNozzle: 0.6,
+            layer: 0.3,
+        });
+        expect(normalize({ printer: 'P1S', nozzle: 0.4, letterNozzle: 0.2, layer: 0.12 })).toMatchObject({
+            letterNozzle: 0.4,
+            layer: 0.12,
+        });
+    });
+    it('uses the native process, nozzle and first layer for every layer choice', () => {
+        for (const printer of printers) {
+            for (const nozzle of nozzles) {
+                const presets = layerPresets(printer, nozzle);
+                expect(presets.find((p) => p.height === nozzle / 2)?.name).toBe('Standard');
+                for (const { height, name } of presets) {
+                    const opts = normalize({ printer, nozzle, layer: height });
+                    const { config } = printProfile(opts, [nozzle]);
+                    expect(config.print_settings_id).toContain(height.toFixed(2) + 'mm ' + name + ' @BBL ');
+                    expect(config.printer_settings_id).toBe('Bambu Lab ' + printer + ' ' + nozzle + ' nozzle');
+                    expect(Number(config.layer_height)).toBe(height);
+                    expect(Number(config.initial_layer_print_height)).toBe(nozzle / 2);
+                    expect(config.filament_diameter_map).toEqual([String(nozzle)]);
+                    expect(config.multi_nozzle_diameter_mode).toBe('0');
+                }
+            }
+        }
+    });
+    it('assigns full raised lettering and matching borders to the detail nozzle and keeps black box plastic on the primary nozzle', () => {
+        const options = normalize({ printer: 'H2D', nozzle: 0.4, letterNozzle: 0.2, layer: 0.16 });
+        const model = build(M, font, { ...plaque, ink: 'black' }, options);
+        const [base, detail] = model.parts.map(solid);
+        expect(base.boundingBox().max[2]).toBeCloseTo(2.6, 4);
+        expect(detail.boundingBox().min[2]).toBeCloseTo(2.6, 4);
+        base.delete();
+        detail.delete();
+        const box = { model: boxModel(M, 4, options.thickness, '#111111'), box: true, down: false, name: 'Black box' };
+        const files = unzipSync(archive([{ model, down: false, name: 'Orange' }, box], options));
+        const project = JSON.parse(strFromU8(files['Metadata/project_settings.config']));
+        expect(project.multi_nozzle_diameter_mode).toEqual('1');
+        expect(project.filament_colour).toEqual([plaque.color.toUpperCase(), '#111111', '#111111']);
+        expect(project.filament_diameter_map).toEqual(['0.4', '0.2', '0.4']);
+        expect(project.filament_map).toEqual(['1', '2', '1']);
+        expect(project.filament_nozzle_map).toEqual(['0', '1', '0']);
+        expect(project.filament_settings_id[1]).toBe('Bambu PLA Basic @BBL H2D 0.2 nozzle');
+        expect(project.print_settings_id).toBe('0.16mm Standard @BBL H2D');
+        expect(strFromU8(files['Metadata/model_settings.config'])).toContain('key="filament_maps" value="1 2 1"');
+        expect(strFromU8(files['3D/3dmodel.model'])).toContain('595 160 0" printable="1"');
+        const boxOnly = JSON.parse(strFromU8(unzipSync(archive([box], options))['Metadata/project_settings.config']));
+        expect(boxOnly.multi_nozzle_diameter_mode).toBe('0');
+        expect(boxOnly.filament_diameter_map).toEqual(['0.4']);
+    });
+    it('maps H3C lettering to a second hotend on the same extruder', () => {
+        const opts = normalize({ printer: 'H3C', nozzle: 0.6, letterNozzle: 0.2 });
+        const { config } = printProfile(opts, [0.6, 0.2]);
+        expect(config.filament_map).toEqual(['1', '1']);
+        expect(config.filament_nozzle_map).toEqual(['0', '1']);
+        expect(config.extruder_nozzle_diameter).toEqual(['0.6', '0.2']);
+        expect(config.extruder_nozzle_count).toEqual(['2']);
+        expect(config.printer_settings_id).toBe('Bambu Lab H3C 0.4 nozzle');
+        expect(config.print_settings_id).toBe('0.20mm Standard @BBL H3C');
+        expect(config.initial_layer_line_width).toBe('0.42');
+        expect(config.initial_layer_infill_line_width).toBe('0.42');
+        expect(config.multi_nozzle_diameter_mode).toBe('1');
+    });
     it('assigns plates, names, supports, texture modifiers and tower locations in the 3MF', () => {
         const down = build(M, font, plaque, normalize({ letters: 'inlay', down: true, fuzzy: true }));
         const box = boxModel(M, 8, defaults.thickness, '#11100A');

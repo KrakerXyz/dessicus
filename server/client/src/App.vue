@@ -208,13 +208,14 @@
                         </button>
                     </div>
                 </section>
+                <PrinterSetup :settings="settings" :box="isBox" @change="style" />
                 <div class="print-note">
-                    <Printer />
+                    <Info />
                     <div>
                         <strong>Before printing</strong>
                         <p>
-                            The project uses a P1S 0.4 mm layout with PLA presets. In Bambu Studio, select your printer,
-                            plate and filament profiles before slicing.
+                            Open the 3MF as a project in Bambu Studio. Check your printer, nozzles and build plate, then
+                            replace the PLA presets with your actual filaments before slicing.
                         </p>
                         <p v-if="!isBox && settings.down">
                             Face-down printing uses support under the tapered posts.
@@ -591,7 +592,6 @@ import {
     Trash2,
     PackageOpen,
     Box,
-    Printer,
     Palette,
     SwatchBook,
     ChevronRight,
@@ -603,6 +603,7 @@ import { fromStock, inkColor, maxPlates, raised, type Settings } from '../../../
 import { length as boxLength, sideClearance, slotWidth } from './box';
 import Preview from './Preview.vue';
 import Catalog from './Catalog.vue';
+import PrinterSetup from './PrinterSetup.vue';
 import FontPicker from './FontPicker.vue';
 import { useStudio } from './useStudio';
 const {

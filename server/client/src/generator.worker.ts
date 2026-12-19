@@ -50,7 +50,7 @@ self.onmessage = async ({ data: job }: MessageEvent<Job>) => {
             });
         if (kind === 'preview') self.postMessage({ id, kind, model: plates[0].model });
         else {
-            const bytes = archive(plates);
+            const bytes = archive(plates, s);
             self.postMessage({ id, kind, bytes }, { transfer: [bytes.buffer] });
         }
     } catch (e) {

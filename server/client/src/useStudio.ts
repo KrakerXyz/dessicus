@@ -1,3 +1,4 @@
+import { standardLayer, processNozzle } from '../../../core/src/printers';
 import { computed, onUnmounted, ref, shallowRef, watch } from 'vue';
 import {
     catalog,
@@ -58,7 +59,7 @@ function restore() {
                             Math.max(0, plaques.length - 1),
                         );
                 return {
-                    options: s,
+                    options: plaques.length ? s : normalize({ ...s, letterNozzle: s.nozzle }),
                     plaques,
                     storage,
                     slots: Number.isInteger(saved.slots)
@@ -123,8 +124,15 @@ export function useStudio() {
     }
     function style(change: Partial<Settings>) {
         const next = { ...settings.value, ...change };
+        if (change.nozzle && change.nozzle !== settings.value.nozzle) {
+            if (settings.value.letterNozzle === settings.value.nozzle) next.letterNozzle = change.nozzle;
+        }
         if (change.dual && !settings.value.dual && next.border === 'raised') next.border = 'contrast';
-        state.value.options = normalize(next);
+        const normalized = normalize(next);
+        if (processNozzle(normalized) !== processNozzle(settings.value)) {
+            normalized.layer = standardLayer(processNozzle(normalized));
+        }
+        state.value.options = normalized;
         clampBox();
     }
     function setBoxThickness(thickness: Settings['thickness']) {
@@ -178,6 +186,7 @@ export function useStudio() {
         const wasBox = isBox.value;
         project.boxThickness = boxThickness.value;
         project.plaques.splice(index, 1);
+        if (!project.plaques.length) style({ letterNozzle: settings.value.nozzle });
         project.lastPlaque = Math.max(
             0,
             Math.min(project.lastPlaque - Number(index < project.lastPlaque), project.plaques.length - 1),
@@ -221,6 +230,7 @@ export function useStudio() {
                     number: total.value,
                     plates: total.value,
                     kind: 'storage',
+                    letterNozzle: s.nozzle,
                     thickness: boxThickness.value,
                     slots,
                     name: '',

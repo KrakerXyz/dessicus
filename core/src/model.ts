@@ -1,3 +1,4 @@
+import { initialSetup, printSetup, type PrintSetup } from './printers';
 import { fontIds, type FontId } from './fonts';
 import stock from './filaments.json';
 export const catalog = stock.toSorted((a, b) => a.material.localeCompare(b.material) || a.name.localeCompare(b.name));
@@ -8,7 +9,7 @@ export interface Plaque {
     color: string,
     ink: 'auto' | 'white' | 'black',
 }
-export interface Settings {
+export interface Settings extends PrintSetup {
     dual: boolean,
     letters: 'raised' | 'recessed' | 'inlay',
     border: 'none' | 'raised' | 'contrast' | 'inlay' | 'recessed',
@@ -19,6 +20,7 @@ export interface Settings {
     fuzzy: boolean,
 }
 export const defaults: Settings = {
+    ...initialSetup,
     dual: true,
     letters: 'raised',
     border: 'contrast',
@@ -60,7 +62,7 @@ export function normalize(raw: Partial<Settings>): Settings {
         else result.border = 'contrast';
     }
     if (raised(result) && result.thickness === 2.6) result.thickness = 3.175;
-    return result;
+    return { ...result, ...printSetup(raw, result.dual) };
 }
 export function raised(s: Settings) {
     return s.letters === 'raised';

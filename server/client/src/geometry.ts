@@ -107,7 +107,8 @@ export function build(M: ManifoldToplevel, font: Font, p: Plaque, s: Settings): 
         function apply(shape: CrossSection, style: 'raised' | 'inlay' | 'recessed', dual: boolean) {
             if (shape.isEmpty()) throw Error('invalid');
             if (style === 'raised') {
-                const split = dual ? Math.max(face, top - 0.44) : top;
+                // Keep the fine nozzle on the entire relief, including its first strokes.
+                const split = !dual ? top : s.letterNozzle !== s.nozzle ? face : Math.max(face, top - 0.44);
                 if (split > face) body = use(body.add(lift(shape, face - 0.025, split)));
                 if (dual) paint.push(lift(shape, split, top));
             } else {
